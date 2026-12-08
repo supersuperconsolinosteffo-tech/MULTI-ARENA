@@ -500,14 +500,26 @@ public final class Messages {
         return Text.of(List.of(value.split("\\|")));
     }
 
-    /** Replaces {name} tokens. Pairs are given as name, value, name, value, ... */
+    /**
+     * Replaces placeholders. Pairs are given as name, value, name, value, ...
+     *
+     * <p>Both spellings are supported so an administrator can use whichever they prefer and both work
+     * in every message: the classic <code>{name}</code> form and the <code>%name%</code> form used by
+     * the multi-arena messages (<code>%arena%</code>, <code>%arena_id%</code>, <code>%players%</code>,
+     * <code>%max_players%</code>, <code>%state%</code>, <code>%world%</code>, ...).</p>
+     */
     public static String apply(String template, String... pairs) {
         if (template == null) {
             return "";
         }
         String out = template;
         for (int i = 0; i + 1 < pairs.length; i += 2) {
-            out = out.replace("{" + pairs[i] + "}", pairs[i + 1] == null ? "" : pairs[i + 1]);
+            String name = pairs[i];
+            if (name == null || name.isEmpty()) {
+                continue;
+            }
+            String value = pairs[i + 1] == null ? "" : pairs[i + 1];
+            out = out.replace("{" + name + "}", value).replace("%" + name + "%", value);
         }
         return out;
     }

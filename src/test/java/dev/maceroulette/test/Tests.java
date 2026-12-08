@@ -1069,6 +1069,16 @@ public final class Tests {
                 Messages.apply("hello {unknown}", "name", "steve"));
         checkEquals("multiple placeholders", "a=1 b=2", Messages.apply("a={a} b={b}", "a", "1", "b", "2"));
         checkEquals("missing values become empty", "x=", Messages.apply("x={v}", "v", null));
+        // The multi-arena messages use %name% placeholders; both spellings must work everywhere.
+        checkEquals("percent placeholders are replaced", "Arena 1: 3/8",
+                Messages.apply("%arena%: %players%/%max_players%", "arena", "Arena 1",
+                        "players", "3", "max_players", "8"));
+        checkEquals("both spellings can appear in one template", "1/1",
+                Messages.apply("%a%/{a}", "a", "1"));
+        checkEquals("an unknown percent placeholder stays untouched", "%nope%",
+                Messages.apply("%nope%", "a", "1"));
+        checkEquals("null values become empty for percent placeholders", "state=",
+                Messages.apply("state=%state%", "state", null));
         check("the message catalogue is large", Messages.defaults().size() > 80);
         // The queue counter (action bar + boss bar) must use the same capacity number as the chat
         // join line, otherwise a player sees "1/8" in chat and "1/4" above the hotbar.
