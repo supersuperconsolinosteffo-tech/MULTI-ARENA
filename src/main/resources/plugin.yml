@@ -1,0 +1,57 @@
+name: MaceRoulette
+version: 1.3.0
+main: dev.maceroulette.MaceRoulettePlugin
+api-version: '1.21'
+description: Mirrored-clone mace elimination minigame with isolated multi-arena matches.
+authors: [Mace Roulette Team]
+website: https://github.com/
+folia-supported: false
+# SkinsRestorer is optional: when it is installed the clone skin comes from its player skins
+# (the same skin the player is actually wearing). Without it the plugin uses the player's own
+# signed profile textures. It is never a hard dependency.
+softdepend: [SkinsRestorer]
+
+commands:
+  maceroulette:
+    description: Mace Roulette main command (join, leave, menu, arena administration).
+    aliases: [mr, mace]
+    usage: /maceroulette help
+  swap:
+    description: Swap places with your mirrored clone. One use per match.
+    usage: /swap
+
+permissions:
+  maceroulette.play:
+    description: Allows joining and leaving an arena.
+    default: true
+  maceroulette.swap:
+    description: Allows using /swap during a match.
+    default: true
+  maceroulette.admin:
+    description: Grants every administrative Mace Roulette command.
+    default: op
+    children:
+      maceroulette.admin.start: true
+      maceroulette.admin.forcestart: true
+      maceroulette.admin.stop: true
+      maceroulette.admin.reload: true
+      maceroulette.admin.setup: true
+      maceroulette.admin.skindiag: true
+  maceroulette.admin.start:
+    description: Start a match in one arena.
+    default: op
+  maceroulette.admin.forcestart:
+    description: Start a match even with fewer players than the arena minimum.
+    default: op
+  maceroulette.admin.stop:
+    description: Stop the match of one arena and clean up.
+    default: op
+  maceroulette.admin.reload:
+    description: Reload config.yml, messages.yml and arenas.yml.
+    default: op
+  maceroulette.admin.setup:
+    description: Create, configure, save and delete arenas; set the main lobby.
+    default: op
+  maceroulette.admin.skindiag:
+    description: Show which skin every clone is rendered with.
+    default: op

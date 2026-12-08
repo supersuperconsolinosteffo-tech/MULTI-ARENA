@@ -1,0 +1,30 @@
+# build output (rebuild with ./build.sh)
+build/
+target/
+
+# editor / OS noise
+.idea/
+*.iml
+.vscode/
+.DS_Store
+
+# local server test folders
+run/
+server/
+
+# python bytecode
+__pycache__/
+*.pyc
+
+# live test artifacts
+tools/live/node_modules
+tools/live/node_modules/
+tools/live/probe/out/
+tools/live/probe/probe.jar
+
+# test-only plugin build output (rebuild with tools/live/probe/build.sh)
+tools/live/probe/fakeskinsrestorer/out/
+tools/live/probe/fakeskinsrestorer/fake-skinsrestorer.jar
+
+# python bytecode in tools/
+tools/__pycache__/
