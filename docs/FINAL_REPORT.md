@@ -6,11 +6,13 @@
 |---|---|
 | Repository | `supersuperconsolinosteffo-tech/MULTI-ARENA` |
 | Branch | `arena/87eca2f1-multi-arena` (branched from `main` @ `25128184997120cde30cd74f4869fab08fadaa2d`) |
-| Start state | v1.2.5 sources (single-match design) overlaid on the working tree; all uncommitted |
+| Start commit | `25128184997120cde30cd74f4869fab08fadaa2d` (v1.2.5 zip on `main`) |
+| Commits | `94b350f` feat: implement isolated single-server multi-arena architecture<br>`ba268ce` fix: percent placeholders, O(1) entity index, paginated GUI, stricter player routing |
 | Delivered | v1.3.0 with isolated concurrent arenas on one Paper server / one JVM / one plugin instance |
-| Build | `dist/MaceRoulette-1.3.0.jar` - 89 classes, class file version 65 (Java 21), verify OK |
-| Tests | `./tools/run-tests.sh` -> **566 passed / 0 failed** (was 341 before the refactor) |
-| Consistency | `python3 tools/consistency_check.py` -> OK (config 52/68, messages 190/191, permissions 4/9) |
+| Build | `dist/MaceRoulette-1.3.0.jar` - 89 classes, 271,529 bytes, class file version 65 (Java 21), verify OK |
+| JAR SHA-256 | `66dc58ef343223a31a7cbfe9aa3cfb666137e3dbabf8065f5d6dcb48b5a80ced` (reproducible: two builds produced the same file) |
+| Tests | `./tools/run-tests.sh` -> **577 passed / 0 failed** (was 341 before the refactor) |
+| Consistency | `python3 tools/consistency_check.py` -> OK (config 52/68, messages 190/191, permissions 4/9, `arenas.*` prefix allowed) |
 | Jar verify | `python3 tools/verify_jar.py dist/MaceRoulette-1.3.0.jar dev.maceroulette.MaceRoulettePlugin` -> OK |
 
 ## 1. What changed structurally
@@ -94,12 +96,12 @@ extracted.
 
 ## 5. Tests
 
-`./tools/run-tests.sh` -> **566 passed / 0 failed**. The pre-refactor 341 assertions are all still
-present and passing; the new `MultiArenaTests` suite adds 225 assertions across: arena independence,
+`./tools/run-tests.sh` -> **577 passed / 0 failed**. The pre-refactor 341 assertions are all still
+present and passing; the new `MultiArenaTests` suite adds 236 assertions across: arena independence,
 player mapping, matchmaking and capacity safety, packet-audience isolation, block journal
-independence, event/entity routing (including the stricter `routePlayer` rule), player state and
-visibility, `arenas.yml` persistence and migration, command/GUI rules, lifecycle mapping, and two
-matches running in parallel.
+independence, event/entity routing (including the stricter `routePlayer` rule and entity-index
+idempotency), player state and visibility, `arenas.yml` persistence and migration, command/GUI rules,
+lifecycle mapping, percent-placeholder rendering, and two matches running in parallel.
 
 These are headless unit tests over the Bukkit-free core and the constructible game classes. They do not
 start Paper, and the byte-level packet send is verified at its single choke point (`Audience`) rather
@@ -110,8 +112,8 @@ than on a real connection. The live Paper suites documented earlier in `docs/TES
 
 | Gate | Command | Result |
 |---|---|---|
-| Build | `JAVA=... ./build.sh` | 89 classes, no errors, no warnings |
-| Tests | `JAVA=... ./tools/run-tests.sh` | 566 passed / 0 failed |
+| Build | `JAVA=... ./build.sh` | 89 classes, 271,529 bytes, no errors, no warnings |
+| Tests | `JAVA=... ./tools/run-tests.sh` | 577 passed / 0 failed |
 | Consistency | `python3 tools/consistency_check.py` | OK |
 | JAR | `python3 tools/verify_jar.py dist/MaceRoulette-1.3.0.jar dev.maceroulette.MaceRoulettePlugin` | OK |
 

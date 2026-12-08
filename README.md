@@ -161,7 +161,7 @@ The compiled plugin is committed at `dist/MaceRoulette-1.3.0.jar`. To rebuild:
 
 ```bash
 JAVA=/path/to/java21/bin/java ./build.sh          # compiles src/main/java + packages dist/*.jar
-JAVA=/path/to/java21/bin/java ./tools/run-tests.sh # 559 headless assertions, no server needed
+JAVA=/path/to/java21/bin/java ./tools/run-tests.sh # 577 headless assertions, no server needed
 python3 tools/verify_jar.py dist/MaceRoulette-1.3.0.jar dev.maceroulette.MaceRoulettePlugin
 python3 tools/consistency_check.py                 # config/messages/permissions cross-check
 ```

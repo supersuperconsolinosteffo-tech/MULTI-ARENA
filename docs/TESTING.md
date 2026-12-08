@@ -28,7 +28,7 @@ byte-identical to the jar that passed all live suites.
 
 The multi-arena refactor added a dedicated headless suite,
 `src/test/java/dev/maceroulette/test/MultiArenaTests.java`, wired into the same runner:
-`./tools/run-tests.sh` now reports **559 passed / 0 failed** (341 before the refactor; every
+`./tools/run-tests.sh` now reports **577 passed / 0 failed** (341 before the refactor; every
 pre-existing assertion is still present and passing - none were weakened or deleted).
 
 | Group | What it asserts | Kind |
