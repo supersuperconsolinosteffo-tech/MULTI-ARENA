@@ -2,16 +2,27 @@ package dev.maceroulette;
 
 import dev.maceroulette.command.ArenaMenu;
 import dev.maceroulette.command.MaceRouletteCommand;
+import dev.maceroulette.command.PartyCommand;
 import dev.maceroulette.command.SwapCommand;
 import dev.maceroulette.config.ConfigManager;
 import dev.maceroulette.config.Messages;
 import dev.maceroulette.core.ConfigModel;
+import dev.maceroulette.core.ItemConfig;
+import dev.maceroulette.core.PartyManager;
+import dev.maceroulette.core.PostGameConfig;
+import dev.maceroulette.core.ReconnectRegistry;
+import dev.maceroulette.core.ScoreboardConfig;
+import dev.maceroulette.core.StatsStore;
+import dev.maceroulette.core.TransitionGuard;
 import dev.maceroulette.game.Arena;
 import dev.maceroulette.game.ArenaManager;
 import dev.maceroulette.game.GameManager;
+import dev.maceroulette.game.ConfigFile;
+import dev.maceroulette.game.GameServices;
 import dev.maceroulette.game.ItemFactory;
 import dev.maceroulette.game.LobbyManager;
 import dev.maceroulette.game.PlayerStateManager;
+import dev.maceroulette.game.StatsFile;
 import dev.maceroulette.listener.ConnectionListener;
 import dev.maceroulette.listener.MatchListener;
 import dev.maceroulette.listener.MovementListener;
@@ -40,6 +51,12 @@ public final class MaceRoulettePlugin extends JavaPlugin {
     private ArenaManager arenas;
     private LobbyManager lobby;
     private ArenaMenu menu;
+    private ConfigFile configFiles;
+    private ItemConfig itemConfig;
+    private ScoreboardConfig scoreboardConfig;
+    private StatsStore stats;
+    private StatsFile statsFile;
+    private GameServices services;
 
     @Override
     public void onEnable() {
@@ -52,10 +69,26 @@ public final class MaceRoulettePlugin extends JavaPlugin {
         messages.load();
 
         configManager = new ConfigManager(this);
-        ConfigModel config = configManager.load();
+        configManager.load();
 
         playerStates = new PlayerStateManager(getLogger());
         items = new ItemFactory(this);
+
+        // The auxiliary files are created/upgraded here, before any arena or GUI uses them, so a first
+        // start already ships a complete configuration folder.
+        configFiles = new ConfigFile(getDataFolder(), getLogger());
+        itemConfig = configFiles.loadItems();
+        scoreboardConfig = configFiles.loadScoreboards();
+        statsFile = new StatsFile(new java.io.File(getDataFolder(), StatsStore.fileName()), getLogger());
+        statsFile.ensureExists();
+        stats = statsFile.load();
+        logAuxiliaryConfig();
+
+        // One place owns the new player-experience services, so no per-arena object ever holds a shared
+        // registry and the global configuration cannot drift between arenas.
+        services = new GameServices(this, stats);
+        applyAuxiliaryConfig();
+
         lobby = new LobbyManager(this);
         lobby.prepare();
 
@@ -66,9 +99,11 @@ public final class MaceRoulettePlugin extends JavaPlugin {
         getServer().getPluginManager().registerEvents(new MovementListener(this), this);
         getServer().getPluginManager().registerEvents(new ConnectionListener(this), this);
         getServer().getPluginManager().registerEvents(menu, this);
+        getServer().getPluginManager().registerEvents(services.listener(), this);
 
         registerCommand("maceroulette", new MaceRouletteCommand(this));
         registerCommand("swap", new SwapCommand(this));
+        registerCommand("party", new PartyCommand(this));
 
         // Load the arenas after the listeners exist, so an arena that is enabled on startup can
         // already rely on event routing being in place.
@@ -83,6 +118,7 @@ public final class MaceRoulettePlugin extends JavaPlugin {
 
     /** Runs the per-arena safety work; each arena is independent and cheap when idle. */
     private void safetyTick() {
+        tickCounter++;
         for (Arena arena : arenas.arenas()) {
             try {
                 GameManager game = arena.game();
@@ -96,7 +132,18 @@ public final class MaceRoulettePlugin extends JavaPlugin {
                         "[arena:" + arena.id() + "] safety tick failed", ex);
             }
         }
+        if (services != null && tickCounter % 10 == 0) {
+            // Once per second is enough for a sidebar (countdowns, player counts) and keeps the cost
+            // proportional to the number of online players, not to the tick rate.
+            for (org.bukkit.entity.Player player : getServer().getOnlinePlayers()) {
+                services.refreshScoreboard(player);
+            }
+            services.tick();
+        }
     }
+
+    /** Safety-tick counter, used to run the one-second housekeeping less often than the tick. */
+    private int tickCounter;
 
     private void registerCommand(String name, Object executor) {
         PluginCommand command = getCommand(name);
@@ -146,6 +193,9 @@ public final class MaceRoulettePlugin extends JavaPlugin {
     public void reloadEverything() {
         messages.load();
         ConfigModel config = configManager.load();
+        itemConfig = configFiles.loadItems();
+        scoreboardConfig = configFiles.loadScoreboards();
+        applyAuxiliaryConfig();
         ArenaManager.ReloadSummary summary = arenas.reload();
         for (String skipped : summary.skippedIds()) {
             getLogger().info("[arenas] Arena '" + skipped + "' is busy - new configuration deferred.");
@@ -158,6 +208,12 @@ public final class MaceRoulettePlugin extends JavaPlugin {
 
     @Override
     public void onDisable() {
+        if (stats != null && statsFile != null) {
+            statsFile.save(stats);
+        }
+        if (services != null) {
+            services.shutdown();
+        }
         if (arenas != null) {
             try {
                 arenas.shutdown("arena.shutdown-notice");
@@ -209,5 +265,83 @@ public final class MaceRoulettePlugin extends JavaPlugin {
 
     public ArenaMenu menu() {
         return menu;
+    }
+
+    // ------------------------------------------------------------------ v1.3.1 services
+
+    public ConfigFile configFiles() {
+        return configFiles;
+    }
+
+    public ItemConfig itemConfig() {
+        return itemConfig;
+    }
+
+    public ScoreboardConfig scoreboardConfig() {
+        return scoreboardConfig;
+    }
+
+    public StatsStore stats() {
+        return stats;
+    }
+
+    public StatsFile statsFile() {
+        return statsFile;
+    }
+
+    /** The shared player-experience services (post-match, lobby items, statistics, parties, reconnect). */
+    public GameServices services() {
+        return services;
+    }
+
+    public PostGameConfig postGame() {
+        return services == null ? PostGameConfig.defaults() : services.settings();
+    }
+
+    public PartyManager parties() {
+        return services == null ? new PartyManager(4) : services.parties();
+    }
+
+    public TransitionGuard transitions() {
+        return services == null ? new TransitionGuard() : services.transitions();
+    }
+
+    public ReconnectRegistry reconnects() {
+        return services == null ? new ReconnectRegistry() : services.reconnects();
+    }
+
+    /** Re-reads the values that the new services cache, after a reload. */
+    private void applyAuxiliaryConfig() {
+        ConfigModel config = config();
+        if (config != null && config.postGame != null && services != null) {
+            services.applySettings(config.postGame);
+        }
+    }
+
+    private void logAuxiliaryConfig() {
+        getLogger().info("[items] " + countItems() + " item(s) configured across "
+                + itemConfig.layouts().size() + " layout(s)");
+        for (String warning : itemConfig.warnings()) {
+            getLogger().warning("[items] " + warning);
+        }
+        int visibleBoards = 0;
+        for (dev.maceroulette.core.ScoreboardTemplate template : scoreboardConfig.all()) {
+            if (template.visible()) {
+                visibleBoards++;
+            }
+        }
+        getLogger().info("[scoreboards] " + visibleBoards + " active sidebar(s)");
+        for (String warning : scoreboardConfig.warnings()) {
+            getLogger().warning("[scoreboards] " + warning);
+        }
+        getLogger().info("[stats] " + stats.size() + " player record(s) loaded");
+    }
+
+    private int countItems() {
+        int total = 0;
+        for (dev.maceroulette.core.ItemLayout layout : itemConfig.layouts()) {
+            total += layout.size();
+        }
+        return total;
     }
 }

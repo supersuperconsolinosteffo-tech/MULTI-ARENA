@@ -373,6 +373,57 @@ inside it. Nothing below is a second process, a second world or a second plugin 
 3. Listeners never decide anything from "the" current match. They resolve both ends of an interaction
    through `ArenaManager` and delegate to `IsolationPolicy`.
 
+## The v1.3.1 experience layer
+
+1.3.0 answers "how do several matches run at once?". 1.3.1 answers "what happens to a *player* between
+them" without touching that answer.
+
+```text
+                    ┌───────────────────────────────────────────┐
+                    │ GameServices   (one instance, plugin-wide)│
+                    │  items     StateItems   (items.yml)       │
+                    │  menus     PostMatchMenus / StatsMenu     │
+                    │  boards    ScoreboardService              │
+                    │  parties   PartyManager                   │
+                    │  reconnects ReconnectRegistry             │
+                    │  settings  PostGameConfig (config.yml)    │
+                    │  guard     TransitionGuard                │
+                    └───────────────┬───────────────────────────┘
+                                    │ asks, never decides match state
+        ┌───────────────────────────┼───────────────────────────┐
+        ▼                           ▼                           ▼
+   Arena.game()                ArenaManager              PlayerStateManager
+   (match authority)        (player→arena index)         (snapshots, once)
+```
+
+| Concern | Owner | Why not per arena |
+|---|---|---|
+| which items exist | `ItemConfig` / `StateItems` | one `items.yml`, one truth |
+| a player's sidebar | `ScoreboardService` | a player is in exactly one state at a time |
+| lifetime statistics | `StatsStore` | keyed by UUID, match-independent |
+| parties | `PartyManager` | a party outlives a match and can span arenas |
+| rejoin records | `ReconnectRegistry` | consulted before an arena is chosen |
+| click debounce | `TransitionGuard` | a player, not an arena, clicks twice |
+| inventory snapshots | `PlayerStateManager` (unchanged) | owned by the arena that captured them |
+
+**What the layer may not do.** It never mutates a `MatchSession` directly (it calls
+`arena.game().handleExplicitExit(uuid)`, which applies the normal elimination/queue rules), it never
+broadcasts to the server (the out-of-arena `ArenaUI` in `ArenaManager.ui()` refuses group sends and
+only addresses one player), and it never restores a snapshot twice: `terminateParticipation` consumes
+exactly one snapshot and every later step checks `hasPending` first.
+
+**Ordering of a post-game transition** (the invariant that prevents duplicate inventories):
+
+```text
+click ─► TransitionGuard.tryAcquire(player, action, cooldown)
+      ─► terminateParticipation: clones · items · bossbar · session exit · mapping · reconnect record
+                                 · menu close · sidebar · EXACTLY ONE snapshot restore · visibility
+      ─► Play Again: neutral state ─► findBestArena ─► join ─► waiting items ─► sidebar
+         Back to Lobby: teleport to mainLobbyLocation ─► lobby items ─► sidebar
+```
+
+Everything before the branch is shared, so the two buttons can never disagree about cleanup.
+
 ## Lifecycle of one arena
 
 `ArenaState` is the coarse, administrator-facing state; the fine-grained `GameState` machine of that

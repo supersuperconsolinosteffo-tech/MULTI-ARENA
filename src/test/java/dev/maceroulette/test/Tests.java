@@ -58,6 +58,8 @@ public final class Tests {
         rayCastTests();
         fullMatchSimulation();
         multiArenaTests();
+        networkExperienceTests();
+        packageTests();
 
         System.out.println();
         System.out.println("==============================================");
@@ -74,6 +76,59 @@ public final class Tests {
      */
     private static void multiArenaTests() {
         new MultiArenaTests(new MultiArenaTests.Harness() {
+            @Override
+            public void group(String name) {
+                Tests.group(name);
+            }
+
+            @Override
+            public void check(String description, boolean condition) {
+                Tests.check(description, condition);
+            }
+
+            @Override
+            public void checkEquals(String description, Object expected, Object actual) {
+                Tests.checkEquals(description, expected, actual);
+            }
+
+            @Override
+            public void checkNear(String description, double expected, double actual, double epsilon) {
+                Tests.checkNear(description, expected, actual, epsilon);
+            }
+        }).runAll();
+    }
+
+    /**
+     * The v1.3.1 player-experience layer: configurable items, scoreboards, statistics, parties,
+     * reconnection and the post-game transitions (all headless unit tests).
+     */
+    private static void networkExperienceTests() {
+        new NetworkExperienceTests(new NetworkExperienceTests.Harness() {
+            @Override
+            public void group(String name) {
+                Tests.group(name);
+            }
+
+            @Override
+            public void check(String description, boolean condition) {
+                Tests.check(description, condition);
+            }
+
+            @Override
+            public void checkEquals(String description, Object expected, Object actual) {
+                Tests.checkEquals(description, expected, actual);
+            }
+
+            @Override
+            public void checkNear(String description, double expected, double actual, double epsilon) {
+                Tests.checkNear(description, expected, actual, epsilon);
+            }
+        }).runAll();
+    }
+
+    /** Shipped resources, the built jar and the server package (file level tests). */
+    private static void packageTests() {
+        new PackageTests(new PackageTests.Harness() {
             @Override
             public void group(String name) {
                 Tests.group(name);

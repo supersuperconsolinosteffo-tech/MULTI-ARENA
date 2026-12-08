@@ -50,10 +50,19 @@ public final class ArenaManager {
      * asking every arena. Without it, a damage event on an arena entity would cost one scan per arena.
      */
     private final Map<UUID, String> entityOwners = new LinkedHashMap<>();
+    /**
+     * The messaging facade for players who are in no arena (main lobby, post-match screen, GUIs).
+     *
+     * <p>Every message has to belong to <em>some</em> arena scope; for a player without an arena the only
+     * correct scope is "just that player", which is what this instance does. It is not a global broadcast:
+     * its recipient list is the single player it is asked to send to.</p>
+     */
+    private final ArenaUI globalUi;
 
     public ArenaManager(MaceRoulettePlugin plugin) {
         this.plugin = plugin;
         this.visibility = new ArenaVisibility(plugin);
+        this.globalUi = new ArenaUI(plugin, null);
         this.store = new ArenaStoreFile(new File(plugin.getDataFolder(), "arenas.yml"),
                 plugin.getLogger());
     }
@@ -242,6 +251,18 @@ public final class ArenaManager {
         }
         registry.arena(arenaId).ifPresent(arena -> arena.releaseEntity(entity));
         entityOwners.remove(entity);
+    }
+
+    /**
+     * The lobby/out-of-arena messaging facade (see {@link #globalUi}).
+     *
+     * <p>Deliberately <em>not</em> called {@code ui()}: 1.3.0 removed the global {@code plugin.ui()}
+     * accessor on purpose, and this facade must not be mistaken for one. It only ever addresses the
+     * single player it is given; its group methods are no-ops and {@link ArenaUI#recipients()} is
+     * always empty.</p>
+     */
+    public ArenaUI lobbyUi() {
+        return globalUi;
     }
 
     // ------------------------------------------------------------------ main lobby

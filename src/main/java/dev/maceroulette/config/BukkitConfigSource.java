@@ -17,6 +17,22 @@ public final class BukkitConfigSource implements ConfigSource {
         return config.get(path);
     }
 
+    /**
+     * Child keys of a section.
+     *
+     * <p>{@code FileConfiguration#get(path)} returns a {@code MemorySection} for a nested YAML block,
+     * not a {@code Map}, so the map-based default of the interface does not work here: the section's own
+     * key set is the only reliable source.</p>
+     */
+    @Override
+    public java.util.List<String> keys(String path) {
+        org.bukkit.configuration.ConfigurationSection section = config.getConfigurationSection(path);
+        if (section == null) {
+            return java.util.List.of();
+        }
+        return java.util.List.copyOf(section.getKeys(false));
+    }
+
     @Override
     public boolean isSet(String path) {
         return config.isSet(path);

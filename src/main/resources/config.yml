@@ -133,3 +133,75 @@ ui:
   sounds: true
   particles: true
   bossbar: true
+
+# =============================================================================================
+#  v1.3.1 - post-match screen, reconnection, statistics, parties
+#  Every value is validated on load: an invalid one is reported in the console and replaced by
+#  the documented default instead of breaking the plugin.
+# =============================================================================================
+
+post-game:
+  play-again:
+    # The mandatory "Play Again" button: leave the current match and join the best free arena
+    # immediately, without typing a command. When no arena has room the player is returned to the
+    # main lobby with a friendly message instead.
+    enabled: true
+  back-to-lobby:
+    # The mandatory "Back to Lobby" button: restore the pre-match state and return to the main lobby.
+    enabled: true
+  # How long the post-match screen announces itself (titles, action bar); 0 disables the timer text.
+  menu-seconds: 15
+  # Debounce window for a click on Play Again / Back to Lobby. A double click, a lagging client or
+  # an impatient player cannot start a second transition: the second click is ignored.
+  click-cooldown-millis: 750
+  # "Play Again" joins the fullest arena with room (the same rule as /mr join).
+  quick-join: true
+  # When true, Play Again refuses an arena that has fewer than its minimum players lined up.
+  require-min-players: false
+  # Slots of the two buttons on the post-match screen / spectator hotbar: [play-again, back-to-lobby].
+  slots: [0, 8]
+  # Optional delays (in ticks) before each button is given; 0 means immediately.
+  delays: [0, 0]
+  # Announce a successful Play Again to the player.
+  announce: true
+  sounds:
+    menu: "ui.button.click"
+    play-again: "entity.player.levelup"
+    back-to-lobby: "block.note_block.bass"
+  titles:
+    enabled: true
+    fade-in-ticks: 10
+    stay-ticks: 40
+    fade-out-ticks: 10
+  # Action bar hint on the post-match screen.
+  action-bar: true
+
+reconnect:
+  # How long a disconnected player may reconnect and be put back into their still-running match.
+  # 0 disables the grace window entirely (a reconnect always goes to the lobby).
+  grace-seconds: 60
+  # Put the reconnecting player back into their arena when the match is still running.
+  rejoin-arena: true
+  # Restore the inventory that was captured before the match (never a consumed snapshot).
+  restore-inventory: true
+
+stats:
+  # Collect matches played, wins, eliminations, deaths and the derived win rate, by UUID.
+  enabled: true
+  # Expose %wins%, %matches_played%, %eliminations% and %win_rate% in scoreboards.
+  scoreboard: true
+  # The statistics GUI (/mr stats or the statistics item).
+  gui: true
+  # Rows must be a multiple of 9; the plugin rounds up.
+  gui-size: 54
+
+party:
+  enabled: true
+  # Maximum members in one party (2-16).
+  max-size: 4
+  # /party join puts the whole party into one arena, or nobody at all.
+  quick-join-together: true
+  # Tell the invited player about the invitation.
+  announce-invites: true
+  # Invitations expire after this many seconds; 0 keeps them until accepted or denied.
+  invite-expiry-seconds: 0

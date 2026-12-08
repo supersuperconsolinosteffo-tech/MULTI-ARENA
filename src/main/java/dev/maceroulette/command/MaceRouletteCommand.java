@@ -32,7 +32,8 @@ import org.bukkit.entity.Player;
  */
 public final class MaceRouletteCommand implements CommandExecutor, TabCompleter {
 
-    private static final List<String> PLAYER_SUBCOMMANDS = List.of("help", "join", "leave", "menu");
+    private static final List<String> PLAYER_SUBCOMMANDS = List.of("help", "join", "leave", "menu", "stats",
+            "party", "playagain", "backtolobby");
     private static final List<String> ARENA_SUBCOMMANDS = List.of("create", "delete", "setcenter",
             "setlobby", "setmin", "setmax", "setradius", "save", "start", "forcestart", "stop", "info",
             "buildarena", "resetarena", "skindiag");
@@ -57,6 +58,10 @@ public final class MaceRouletteCommand implements CommandExecutor, TabCompleter 
                 case "join" -> join(sender, args);
                 case "leave" -> leave(sender);
                 case "menu", "gui" -> menu(sender);
+                case "stats" -> stats(sender);
+                case "playagain", "again" -> playAgain(sender);
+                case "backtolobby", "lobby" -> backToLobby(sender);
+                case "party" -> party(sender, args);
                 case "setmainlobby" -> setMainLobby(sender);
                 case "create" -> create(sender, args);
                 case "delete" -> delete(sender, args);
@@ -178,6 +183,66 @@ public final class MaceRouletteCommand implements CommandExecutor, TabCompleter 
             return;
         }
         arena.game().leave(player);
+    }
+
+    private void stats(CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(plugin.messages().prefixed("arena.console-setter"));
+            return;
+        }
+        if (plugin.services() == null) {
+            return;
+        }
+        plugin.services().menus().openStats(player);
+    }
+
+    /**
+     * The command spelling of the Play Again button.
+     *
+     * <p>It goes through the same {@link dev.maceroulette.game.GameServices#playAgain(Player)} path as the
+     * item, so the debounce, the snapshot handling and the fallback to the lobby are identical. A GUI and a
+     * command can therefore never disagree about what "play again" means.</p>
+     */
+    private void playAgain(CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(plugin.messages().prefixed("arena.console-setter"));
+            return;
+        }
+        if (plugin.services() == null) {
+            return;
+        }
+        plugin.services().playAgain(player);
+    }
+
+    private void backToLobby(CommandSender sender) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(plugin.messages().prefixed("arena.console-setter"));
+            return;
+        }
+        if (plugin.services() == null) {
+            return;
+        }
+        if (plugin.arenas().arenaOf(player).isEmpty()) {
+            player.sendMessage(plugin.messages().prefixed("arena.leave.none"));
+            return;
+        }
+        plugin.services().backToLobby(player);
+    }
+
+    private void party(CommandSender sender, String[] args) {
+        if (!(sender instanceof Player player)) {
+            sender.sendMessage(plugin.messages().prefixed("arena.console-setter"));
+            return;
+        }
+        if (plugin.services() == null) {
+            return;
+        }
+        if (args.length == 1) {
+            plugin.services().menus().openParty(player);
+            return;
+        }
+        String[] rest = java.util.Arrays.copyOfRange(args, 1, args.length);
+        player.performCommand("party " + String.join(" ", rest));
     }
 
     private void menu(CommandSender sender) {

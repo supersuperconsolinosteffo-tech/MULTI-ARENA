@@ -96,6 +96,15 @@ public final class ConfigModel {
     public final boolean particlesEnabled;
     public final boolean bossBarEnabled;
 
+    /**
+     * Post-match, reconnection, statistics and party settings.
+     *
+     * <p>Kept as one immutable record (see {@link PostGameConfig}) instead of ~25 flat fields: they are
+     * read, validated and documented together, and a record can be swapped on reload without touching
+     * any of the classic fields.</p>
+     */
+    public final PostGameConfig postGame;
+
     private ConfigModel(Builder b) {
         this.minPlayers = b.minPlayers;
         this.maxPlayers = b.maxPlayers;
@@ -153,6 +162,7 @@ public final class ConfigModel {
         this.soundsEnabled = b.soundsEnabled;
         this.particlesEnabled = b.particlesEnabled;
         this.bossBarEnabled = b.bossBarEnabled;
+        this.postGame = b.postGame == null ? PostGameConfig.defaults() : b.postGame;
     }
 
     /**
@@ -270,6 +280,8 @@ public final class ConfigModel {
         b.soundsEnabled = bool(src, warnings, "ui.sounds", true);
         b.particlesEnabled = bool(src, warnings, "ui.particles", true);
         b.bossBarEnabled = bool(src, warnings, "ui.bossbar", true);
+
+        b.postGame = PostGameConfig.read(src, warnings);
         return new ConfigModel(b);
     }
 
@@ -458,5 +470,6 @@ public final class ConfigModel {
         boolean soundsEnabled;
         boolean particlesEnabled;
         boolean bossBarEnabled;
+        PostGameConfig postGame;
     }
 }

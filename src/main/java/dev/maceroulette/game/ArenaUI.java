@@ -48,15 +48,27 @@ public final class ArenaUI {
         return plugin.config();
     }
 
+    /**
+     * True for the out-of-arena facade ({@code new ArenaUI(plugin, null)}), which only ever addresses the
+     * single player it is asked to send to and never broadcasts.
+     */
+    public boolean isGlobal() {
+        return arena == null;
+    }
+
     /** Recipients of everything this arena says: its own members, nothing else. */
     public Audience audience() {
-        return arena.audience();
+        return arena == null ? Audience.empty("lobby") : arena.audience();
     }
 
     // ------------------------------------------------------------------ chat
 
     /** Sends a prefixed message to every player of this arena (and to the console). */
     public void broadcast(String key, String... placeholders) {
+        if (arena == null) {
+            // Never a server-wide announcement: the out-of-arena facade must address players one by one.
+            return;
+        }
         Component message = messages().prefixed(key, placeholders);
         for (Player player : recipients()) {
             player.sendMessage(message);
@@ -66,7 +78,7 @@ public final class ArenaUI {
 
     /** Sends an already rendered component to this arena's players and the console. */
     public void broadcastRaw(Component message) {
-        if (message == null) {
+        if (message == null || arena == null) {
             return;
         }
         for (Player player : recipients()) {
@@ -77,6 +89,9 @@ public final class ArenaUI {
 
     /** Sends a message to this arena's players without echoing it to the console. */
     public void broadcastQuiet(String key, String... placeholders) {
+        if (arena == null) {
+            return;
+        }
         Component message = messages().prefixed(key, placeholders);
         for (Player player : recipients()) {
             player.sendMessage(message);
@@ -133,7 +148,8 @@ public final class ArenaUI {
 
     /** Makes sure a player of this arena sees this arena's boss bar. */
     public void showBossBar(Player player, String text) {
-        if (player == null || !config().bossBarEnabled || !arena.containsPlayer(player.getUniqueId())) {
+        if (arena == null || player == null || !config().bossBarEnabled
+                || !arena.containsPlayer(player.getUniqueId())) {
             return;
         }
         if (bossBar == null) {
@@ -250,6 +266,11 @@ public final class ArenaUI {
     /** Online players of this arena (the only recipients this class ever uses). */
     public List<Player> recipients() {
         List<Player> out = new ArrayList<>();
+        if (arena == null) {
+            // The out-of-arena facade has no membership: addressing a group is never correct for it,
+            // so it deliberately returns nobody and the per-player methods do the work.
+            return out;
+        }
         for (UUID uuid : arena.players()) {
             Player player = Bukkit.getPlayer(uuid);
             if (player != null && player.isOnline()) {

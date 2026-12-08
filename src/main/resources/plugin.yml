@@ -1,5 +1,5 @@
 name: MaceRoulette
-version: 1.3.0
+version: 1.3.1
 main: dev.maceroulette.MaceRoulettePlugin
 api-version: '1.21'
 description: Mirrored-clone mace elimination minigame with isolated multi-arena matches.
@@ -19,6 +19,10 @@ commands:
   swap:
     description: Swap places with your mirrored clone. One use per match.
     usage: /swap
+  party:
+    description: Create a party and play together.
+    aliases: [p]
+    usage: /party help
 
 permissions:
   maceroulette.play:
@@ -55,3 +59,12 @@ permissions:
   maceroulette.admin.skindiag:
     description: Show which skin every clone is rendered with.
     default: op
+  maceroulette.stats:
+    description: Allows opening the statistics screen.
+    default: true
+  maceroulette.party:
+    description: Allows using the party commands.
+    default: true
+  maceroulette.playagain:
+    description: Allows using the Play Again button.
+    default: true

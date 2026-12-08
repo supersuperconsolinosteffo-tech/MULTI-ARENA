@@ -46,6 +46,10 @@ def flatten_yaml(text):
     return keys
 
 
+KNOWN_GROUPS = ('match', 'arena', 'lobby', 'timings', 'swap', 'clones', 'combat', 'items', 'ui',
+                'post-game', 'reconnect', 'stats', 'party')
+
+
 def main():
     problems = []
     config_yaml = flatten_yaml(read(os.path.join(RES, 'config.yml')))
@@ -53,15 +57,18 @@ def main():
     plugin_yaml = read(os.path.join(RES, 'plugin.yml'))
 
     config_model = read(os.path.join(SRC, 'dev', 'maceroulette', 'core', 'ConfigModel.java'))
-    used_config = set(re.findall(r'"((?:match|arena|lobby|timings|swap|clones|combat|items|ui)\.[a-zA-Z0-9.-]+)"',
-                                 config_model))
+    used_config = set(re.findall(
+        r'"((?:match|arena|lobby|timings|swap|clones|combat|items|ui|post-game|reconnect|stats|party)'
+        r'\.[a-zA-Z0-9.-]+)"', config_model))
+    # PostGameConfig reads its own block; it counts as configuration read by the plugin.
+    post_game_model = read(os.path.join(SRC, 'dev', 'maceroulette', 'core', 'PostGameConfig.java'))
+    used_config.update(re.findall(
+        r'"((?:post-game|reconnect|stats|party)\.[a-zA-Z0-9.-]+)"', post_game_model))
     missing_config = sorted(k for k in used_config if k not in config_yaml)
     if missing_config:
         problems.append('config keys read by ConfigModel but missing from config.yml: '
                         + ', '.join(missing_config))
-    unused_config = sorted(k for k in config_yaml
-                           if not k.startswith(('arena.materials', 'match', 'arena', 'lobby',
-                                                'timings', 'swap', 'clones', 'combat', 'items', 'ui')))
+    unused_config = sorted(k for k in config_yaml if not k.startswith(KNOWN_GROUPS))
     if unused_config:
         problems.append('top level config keys outside the known groups: ' + ', '.join(unused_config))
 
@@ -149,7 +156,7 @@ def main():
 
     # commands
     declared_commands = set(re.findall(r'^  ([a-z]+):\n    description:', plugin_yaml, re.MULTILINE))
-    for command in ('maceroulette', 'swap'):
+    for command in ('maceroulette', 'swap', 'party'):
         if command not in declared_commands:
             problems.append('command /%s is not declared in plugin.yml' % command)
 

@@ -197,6 +197,11 @@ public final class PlayerStateManager {
         return true;
     }
 
+    /** True when a snapshot is waiting for this player (any arena). */
+    public boolean hasPending(java.util.UUID uuid) {
+        return uuid != null && snapshots.containsKey(uuid);
+    }
+
     /** Restores the pending snapshot regardless of the arena it belonged to. */
     public boolean restore(Player player) {
         return restore(player, null);
@@ -270,6 +275,22 @@ public final class PlayerStateManager {
     private static void clearEffects(Player player) {
         for (PotionEffect effect : new ArrayList<>(player.getActivePotionEffects())) {
             player.removePotionEffect(effect.getType());
+        }
+    }
+
+    /**
+     * A neutral state for a player who is about to be handed to a new arena.
+     *
+     * <p>Used by "Play Again": the player must not arrive in the next arena's lobby carrying the previous
+     * match's gear, effects or flight. This deliberately does <em>not</em> touch the pending snapshot -
+     * {@code GameServices.terminateParticipation} already consumed exactly one snapshot before calling
+     * it, so calling this twice cannot restore or duplicate anything.</p>
+     */
+    public void enterLobbyNeutral(Player player) {
+        resetToLobbyBaseline(player);
+        if (player != null) {
+            player.setGlowing(false);
+            player.setInvulnerable(false);
         }
     }
 

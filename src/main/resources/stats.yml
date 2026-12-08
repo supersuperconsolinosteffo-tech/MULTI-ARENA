@@ -1,0 +1,14 @@
+# ---------------------------------------------------------------------------------------------
+#  Mace Roulette - statistics (v1.3.1)
+#
+#  Created on first start; the plugin rewrites this file (atomically) on every match end and on
+#  shutdown. Each entry of `players` is one line:
+#
+#     uuid;name;matches;wins;eliminations;deaths;rounds;firstSeen;lastSeen
+#
+#  Counters are keyed by UUID - the name is only a convenience for a human reading the file.
+#  Deleting a line resets that player; a corrupt line is skipped with a console warning and is
+#  never fatal. There is no database and no external service involved.
+# ---------------------------------------------------------------------------------------------
+format: 1
+players: []

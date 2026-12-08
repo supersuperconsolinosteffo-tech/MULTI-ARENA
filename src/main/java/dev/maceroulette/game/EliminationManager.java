@@ -40,6 +40,17 @@ public final class EliminationManager {
      * @return true when this call actually eliminated the player (false when already gone)
      */
     public boolean eliminate(Player victim, String reasonKey, boolean disconnected) {
+        return eliminate(victim, null, reasonKey, disconnected);
+    }
+
+    /**
+     * Eliminates a player and credits the elimination to {@code killerUuid}.
+     *
+     * <p>The killer is passed in rather than inferred from the session because the round resolution knows
+     * who swung the mace; the statistics must be credited even when the killer has already been
+     * eliminated by a swap in the same tick.</p>
+     */
+    public boolean eliminate(Player victim, UUID killerUuid, String reasonKey, boolean disconnected) {
         GameManager game = arena.game();
         if (victim != null && !arena.containsPlayer(victim.getUniqueId())) {
             // Never eliminate a player through an arena they do not belong to.
@@ -61,6 +72,16 @@ public final class EliminationManager {
         arena.clones().removeClone(victim);
         arena.items().purge(victim);
 
+        // Statistics: one elimination against the victim, credited to the killer when there is one.
+        dev.maceroulette.game.GameServices services = plugin.services();
+        if (services != null) {
+            services.recordDeath(victim.getUniqueId(), victim.getName());
+            if (killerUuid != null) {
+                Player killer = plugin.getServer().getPlayer(killerUuid);
+                services.recordElimination(killerUuid, killer == null ? null : killer.getName());
+            }
+        }
+
         String remaining = String.valueOf(session.livingCount());
         arena.ui().broadcast("eliminated.broadcast", "player", victim.getName(), "remaining", remaining);
         arena.ui().sound(victim.getLocation(), Sound.ENTITY_LIGHTNING_BOLT_IMPACT, 0.6f, 1.4f);
@@ -71,6 +92,10 @@ public final class EliminationManager {
                 arena.ui().title(victim, "eliminated.title", "eliminated.subtitle");
                 arena.ui().send(victim, reasonKey == null ? "eliminated.hint" : reasonKey);
                 arena.ui().send(victim, "eliminated.hint");
+                // The mandatory post-elimination screen: Play Again / Back to Lobby items, always.
+                if (services != null) {
+                    services.menus().open(victim, false, arena.displayName());
+                }
             }
         }
         game.onEliminationResolved(victim, result == MatchSession.EliminateResult.LAST_STANDING);

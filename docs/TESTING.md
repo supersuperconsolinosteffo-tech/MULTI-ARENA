@@ -24,12 +24,26 @@ rebuilding the same sources produces the *identical* file and the published SHA-
 verified. Two consecutive `./build.sh` runs produced the same hash; the packaged payload is
 byte-identical to the jar that passed all live suites.
 
-## 0. v1.3.0 - multi-arena suite (current)
+## 0. v1.3.1 - experience + package suites (current)
+
+`./tools/run-tests.sh` reports **1004 passed / 0 failed**. The 1.3.0 multi-arena suite below is
+unchanged and still passes in full; 1.3.1 adds two suites on top of it:
+
+* `NetworkExperienceTests` - items, scoreboards, statistics, parties, reconnection, the
+  post-game transitions, matchmaking and the new configuration keys.
+* `PackageTests` - the shipped YAML files must parse and contain every key the code reads; the
+  built jar and the server zip must contain exactly what the documentation promises.
+
+What these suites do **not** prove is written down in [RUNTIME-VALIDATION.md](RUNTIME-VALIDATION.md): there was no Paper server available in this
+environment, so no runtime or protocol-level claim is made.
+
+## 0b. v1.3.0 - multi-arena suite
 
 The multi-arena refactor added a dedicated headless suite,
 `src/test/java/dev/maceroulette/test/MultiArenaTests.java`, wired into the same runner:
-`./tools/run-tests.sh` now reports **577 passed / 0 failed** (341 before the refactor; every
-pre-existing assertion is still present and passing - none were weakened or deleted).
+`./tools/run-tests.sh` reported **577 passed / 0 failed** for 1.3.0 (341 before the refactor); every
+pre-existing assertion is still present and passing - none were weakened or deleted. 1.3.1 builds on
+top of them (see §0) for a total of **1004**.
 
 | Group | What it asserts | Kind |
 |---|---|---|

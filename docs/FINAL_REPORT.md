@@ -1,136 +1,187 @@
-# Mace Roulette - final report (1.3.0, single-server multi-arena refactor)
-
-## 0. Session summary
+# Mace Roulette v1.3.1 — final report
 
 | | |
 |---|---|
-| Repository | `supersuperconsolinosteffo-tech/MULTI-ARENA` |
-| Branch | `arena/87eca2f1-multi-arena` (branched from `main` @ `25128184997120cde30cd74f4869fab08fadaa2d`) |
-| Start commit | `25128184997120cde30cd74f4869fab08fadaa2d` (v1.2.5 zip on `main`) |
-| Commits | `94b350f` feat: implement isolated single-server multi-arena architecture<br>`ba268ce` fix: percent placeholders, O(1) entity index, paginated GUI, stricter player routing |
-| Delivered | v1.3.0 with isolated concurrent arenas on one Paper server / one JVM / one plugin instance |
-| Build | `dist/MaceRoulette-1.3.0.jar` - 89 classes, 271,529 bytes, class file version 65 (Java 21), verify OK |
-| JAR SHA-256 | `66dc58ef343223a31a7cbfe9aa3cfb666137e3dbabf8065f5d6dcb48b5a80ced` (reproducible: two builds produced the same file) |
-| Tests | `./tools/run-tests.sh` -> **577 passed / 0 failed** (was 341 before the refactor) |
-| Consistency | `python3 tools/consistency_check.py` -> OK (config 52/68, messages 190/191, permissions 4/9, `arenas.*` prefix allowed) |
-| Jar verify | `python3 tools/verify_jar.py dist/MaceRoulette-1.3.0.jar dev.maceroulette.MaceRoulettePlugin` -> OK |
+| Branch | `arena/87eca2f1-multi-arena` |
+| Start commit | `a03c7adf06547b05d2b7f77faa7b2b7789512b85` (v1.3.0, clean tree) |
+| Deliverables | `dist/MaceRoulette-1.3.1.jar`, `dist/MaceRoulette-1.3.1-ServerPackage.zip` |
+| JAR size / SHA-256 | 379 779 B / `b5f72eb3219de6a9321223221d9ba275b2e72b8fda6e8d905c8e3fd9ecc841dd` |
+| ZIP size / SHA-256 | 397 244 B / `3700b490d3704636d11bfc5660b63b30a8e1469e437ceaf58dc5f01abf4e6efc` |
+| Classes | 125 (class file version 65 = Java 21) |
+| Tests | **1004 passed / 0 failed** (577 inherited from 1.3.0, unchanged) |
+| Consistency | `config 81/105, messages 268/269, permissions 4/12 — OK` |
+| Jar verification | OK (`plugin.yml` name=MaceRoulette version=1.3.1 api-version 1.21) |
+| Package verification | extract → 15 files verified, embedded jar validated |
 
-## 1. What changed structurally
+## 1. Architecture: unchanged, as required
 
-The v1.2.5 plugin had exactly one match: `MaceRoulettePlugin` held one `GameManager`, one `ArenaManager`
-(geometry), one `UIManager`, one `MovementFreeze`, one clone manager, one block journal. Every one of
-those is now **per arena**, and the old singular accessors were removed from the plugin class so that
-code needing cross-arena state cannot compile.
+One Paper server, one JVM, one plugin instance, any number of independent arenas. No arena object
+gained a global reference; `plugin.game()`, `plugin.ui()`, `plugin.freeze()` and `plugin.clones()` do
+**not** exist. The v1.3.0 guarantees are all still in place:
 
-```text
-MaceRoulettePlugin            stateless services only: config, messages, items, player snapshots,
-                              global lobby plaza, menu, ONE 10-tick safety tick
-  └── ArenaManager            Map<String,Arena> + Map<UUID,Arena> (O(1)) + arenas.yml + matchmaking
-        ├── Arena "arena1"    state machine, session, platform+journal, clones, maces, swap,
-        │                     eliminations, freeze, UI, audience, entity ownership, tasks, players
-        ├── Arena "arena2"    (identical, fully independent)
-        └── Arena "arenaN"
+* `Arena` owns its state machine, session, platform + journal, clones, maces, swaps, eliminations,
+  freeze, UI, entity set and task set;
+* `ArenaManager` is the only authority for "which arena is this player in" (O(1) `Map<UUID,Arena>`);
+* explicit clone audiences, `EntityOwnership`, per-arena `BlockJournal`, shared-world conflict checks,
+  single-consume snapshots, safe reload/shutdown.
+
+The new layer (`GameServices`) is *additive*: it asks the owning arena and never sets match state by
+itself.
+
+## 2. Features delivered
+
+### 2.1 Full player lifecycle
+
+Lobby → arena selection → waiting → starting → active → eliminated/spectating → finished →
+**Play Again / Back to Lobby**, each step handling inventory, visibility, membership, UI, tasks and
+teleport. Countdowns remain strictly per arena.
+
+### 2.2 Main lobby and configurable items
+
+`items.yml` defines four layouts (`main-lobby`, `waiting`, `spectator`, `post-match`) with
+material / name / lore / slot / amount / custom-model-data / glowing / permissions / action / command
+/ enabled. The lobby is independent of matches (own items, own sidebar, own protection), and plugin
+items cannot be dropped, dragged, shifted out, swapped off-hand or stored in chests.
+
+### 2.3 Arena selector
+
+Paginated GUI (unchanged surface) with live state/colour/count, and `Matchmaking.refuseReason(...)`
+re-validates every click: a full, disabled, running or deleted arena produces a reason instead of a
+broken join. Quick-join still prefers the fullest eligible arena.
+
+### 2.4 Post-elimination and post-match (mandatory)
+
+* Eliminated players receive **Play Again** (slot 0) and **Back to Lobby** (slot 8) immediately, plus
+  the spectator sidebar. They stay in `SPECTATOR` above the platform, cannot damage, interact, modify
+  blocks, drop/pick items, affect clones or trigger a swap.
+* At the end of a match every online participant gets the same two items; the winner gets a victory
+  title, everybody else the elimination title; winner and participants are recorded once in the
+  statistics.
+* **Play Again**: `terminateParticipation` (clones, arena items, boss bar, session exit, mapping,
+  reconnect record, menu, sidebar, exactly one snapshot restore, visibility) → neutral state →
+  `findBestArena()` → join → waiting items → sidebar. No `/mr join` needed. No room → main lobby with
+  a message.
+* **Back to Lobby**: the same safe removal, then teleport to `mainLobbyLocation`, lobby items, lobby
+  sidebar. Works even if the arena disappeared meanwhile; never touches another player.
+* Both are debounced (`TransitionGuard`, 750 ms, per player and per action) and both share one code
+  path with `/mr playagain` / `/mr backtolobby`, so a double click, a stale menu or a lagging client
+  cannot duplicate an inventory or start two transitions. Item placement never overwrites a player
+  item (taken slot → first free slot).
+
+### 2.5 Reconnection and match recovery
+
+`reconnect.*` (`grace-seconds` 60, `rejoin-arena`, `restore-inventory`). A disconnect while the match
+is running keeps the mapping (no other arena can take the slot) and a `ReconnectRegistry` record; the
+record is consumed exactly once on login, pruned on the safety tick, and drops when the arena is gone.
+A disconnect while waiting/eliminated releases immediately. If the match finished while the player was
+offline, the login goes to the lobby and the pending snapshot is restored there — once.
+
+### 2.6 Statistics
+
+`StatsStore` + `stats.yml`: matches, wins, eliminations, deaths, rounds, derived win rate, keyed by
+UUID, atomic writes (temp file + move), semicolon-safe escaping, tolerance for corrupt/truncated/older
+lines, leaderboard, GUI and scoreboard placeholders. Counting happens once per event
+(`endMatch`, `beginRound`, `EliminationManager`), so a repeated callback cannot double count. No
+database, no external service.
+
+### 2.7 Parties
+
+`Party` + `PartyManager` (pure Java): create, invite, accept, deny, leave, disband, kick, list,
+leadership transfer, one party per player, invitations consumed once, capacity 2–16. `Matchmaking.forGroup`
+places the whole party in one arena (all slots checked before the first teleport) or nobody, with an
+explanation that includes the best free-slot count.
+
+### 2.8 Scoreboards
+
+`scoreboards.yml`, six states (`main-lobby`, `waiting`, `starting`, `ingame`, `spectator`, `ending`),
+15-line cap, both `%name%` and `{name}` spellings, per-player scoreboards that restore the previous
+scoreboard on exit, refreshed at most once per second and only when the text changed.
+
+### 2.9 Configuration
+
+`config.yml` gains `post-game`, `reconnect`, `stats` and `party`; new `items.yml`,
+`scoreboards.yml`, `stats.yml` resources; every file is created and **additively migrated** (missing
+keys appended, existing values never rewritten, invalid values clamped with a console warning).
+
+### 2.10 Server package
+
+`dist/MaceRoulette-1.3.1-ServerPackage.zip` → `MaceRoulette-1.3.1/` with
+`plugins/MaceRoulette-1.3.1.jar`, `configuration/{config,messages,arenas,items,scoreboards,stats}.yml`,
+`examples/{example-arena.yml,example-server-setup.yml}`,
+`docs/{INSTALLATION,QUICK-START,CONFIGURATION,ARENA-SETUP,ADMIN-COMMANDS}.md`, `README.md`.
+The two example arenas are **disabled templates with `REPLACE_` placeholders** — no coordinates are
+invented. `tools/build_package.py` extracts the archive into a temporary directory and validates the
+tree, the embedded jar, the absence of development files and credentials, and the placeholders, on
+every build.
+
+## 3. Tests
+
+| Suite | Kind |
+|---|---|
+| geometry, formations, plans, state machines, sessions, combat, config, messages, clones, raycast, full match (15 groups) | unit (pure core) |
+| multi-arena isolation, 1.3.0, unchanged (10 groups) | unit + simulated |
+| **v1.3.1 experience**, 9 groups: items ×2, scoreboards, statistics ×2, party ×3, transitions, reconnection, matchmaking, configuration | unit |
+| **v1.3.1 package**, 6 groups: resources, config parity, items, scoreboards, jar, zip | file/integration |
+| **total 1004 passed / 0 failed** | |
+
+New: `NetworkExperienceTests` (items, scoreboards, statistics, parties, transitions, reconnection,
+matchmaking, configuration) and `PackageTests` (shipped YAML parses and contains every key the code
+reads; config defaults equal the code defaults; `items.yml`/`scoreboards.yml` equal their code
+defaults; the jar and the zip contain exactly what the docs promise). No existing assertion was
+weakened or deleted — the 577 of 1.3.0 still run and pass.
+
+## 4. Runtime validation — level of coverage (honest)
+
+| Level | Performed? |
+|---|---|
+| Unit (no server) | **Yes**, 1004 assertions |
+| File/package integration (real YAML, real jar, real zip) | **Yes**, 128 assertions |
+| Mocked Bukkit objects | partially — the decision layer is asserted, not the packet |
+| Real Paper server | **No** |
+| Real protocol clients (mineflayer) | **No** |
+
+**Why not.** No Paper/Mojang distribution host is reachable from this environment (`api.papermc.io`,
+`fill.papermc.io`, `repo1.maven.org`, Mojang's piston/launcher/libraries hosts, Spigot, Bukkit and
+Purpur all fail TLS), the GitHub API exposes Paper source tags but no release binaries, and no server
+jar exists anywhere on the machine (only `libs/paper-api.jar`, the compile-time API). Fabricating a run
+was not an option.
+
+**What was run instead:** the complete build, the 1004-assertion suite, the consistency check, the jar
+verification and the package build+extract verification. The real-client suite
+`tools/live/lifecycle.js` was written and executed — against no server, where it honestly prints
+`SKIPPED: no Minecraft server is listening … Nothing in this suite was executed, so nothing is
+claimed.` Nothing in this repository claims a real-client or real-Paper run. The exact steps to
+complete levels D and E are in [RUNTIME-VALIDATION.md](RUNTIME-VALIDATION.md).
+
+## 5. Gates
+
+```
+./tools/run-tests.sh                              passed: 1004   failed: 0
+./build.sh                                        125 classes, jar 379 779 B, verified OK
+python3 tools/consistency_check.py                consistency check: OK
+python3 tools/verify_jar.py dist/…-1.3.1.jar …    jar verification: OK
+python3 tools/build_package.py 1.3.1              package verification: OK (15 files extracted)
 ```
 
-Key moves:
+## 6. Known limitations
 
-* `game/Arena` is new and owns one match end to end.
-* `game/ArenaManager` is now the registry (`Map`, persistence, matchmaking, main lobby, visibility).
-  The old geometry manager became `game/ArenaPlatform`.
-* `game/GameManager` is an orchestration layer for one arena: no global session/queue/tasks/players.
-* `ui/UIManager` became `game/ArenaUI`, bound to one arena.
-* `game/MovementFreeze` became `game/FreezeManager` (per arena).
-* `game/BlockJournal` is per arena (`journals/<id>.yml`) and `JournalCore`-backed.
-* New `core/` (Bukkit-free, unit-tested): `ArenaIds`, `ArenaState`, `ArenaPoint`, `ArenaSettings`,
-  `ArenaDefinition`, `ArenaSnapshot`, `ArenaRegistry`, `ArenaStore`, `Audience`, `EntityOwnership`,
-  `IsolationPolicy`, `JournalEntry`, `JournalCore`.
-* `MaceRoulettePlugin` now runs a single safety tick that iterates the arenas with per-arena
-  `try/catch`; idle and disabled arenas schedule no work at all.
+1. **No real Paper/runtime run** in this environment (see §4). Everything that a live server would add
+   (Bukkit `YamlConfiguration` quirks, real GUI clicks, packet delivery, `save()` behaviour) is
+   untested here by necessity, not by choice.
+2. One JVM, one main thread — Folia is unsupported (unchanged from 1.3.0).
+3. Two arenas may share a world only when their circles plus `arenas.conflict-margin` do not overlap;
+   overlapping definitions are refused instead of isolated.
+4. A hard server kill loses in-memory snapshots and rejoin records; the block journal is replayed and
+   players are restored to a *safe neutral state*, not to their exact pre-match inventory.
+5. The post-match screen hands out items rather than opening a chest menu, so a player who closes
+   their inventory can still click the right item; a menu variant exists but the item flow is the
+   supported one.
+6. Several cosmetic Bukkit members still report deprecation warnings on the 1.21.4 API
+   (`player.getMaxHealth()`, `sign.setGlowingText`); they are pre-existing and do not affect the build.
 
-## 2. Isolation guarantees (what is enforced, and where)
+## 7. Commit and state
 
-| Concern | Mechanism | Enforcement point |
-|---|---|---|
-| player -> arena lookup | `ArenaRegistry` `Map<UUID,String>` + `Map<String,arena>` | `ArenaManager.arenaOf/assign/release` |
-| damage / projectiles / explosions / wind charges | `IsolationPolicy.route` + `routePlayer` (both ends validated) | `listener/MatchListener` |
-| clone packets | explicit per-arena `Audience`, re-checked per packet | `game/clone/PacketCloneRenderer`, `MannequinCloneRenderer` |
-| entity ownership | `EntityOwnership` per arena (+ `ArenaManager.ownerOfEntity`) | spawn/despawn paths, hitbox handlers |
-| block changes | one `BlockJournal` + one `JournalCore` per arena, newest-first restore | `game/ArenaPlatform` |
-| shared-world geometry | conflict check with `arenas.conflict-margin` | `ArenaManager.conflicts` (refuses `/mr save`) |
-| chat / titles / action bars / boss bars / sounds / particles | `ArenaUI` sends to `arena.audience()` only | `game/ArenaUI` |
-| player visibility | plugin-scoped `hidePlayer`/`showPlayer`, owned-pair bookkeeping | `game/ArenaVisibility` |
-| player state | arena-tagged snapshots, never overwritten, consumed once | `game/PlayerStateManager` |
-| tasks | per-arena task set, cancelled with the arena | `GameManager.cancelAllTasks/shutdown`, `Arena.dispose` |
-
-No `Bukkit.broadcast*`, no `World#playSound`/`#spawnParticle` in gameplay code, and no
-`Bukkit.getOnlinePlayers()` in `game/clone/` (verified by grep; the only remaining server-wide calls are
-the plugin's safety tick, the visibility sweep, the lobby compass loop and the shutdown purge, all of
-which are deliberately global).
-
-## 3. Commands and GUI
-
-Admin: `setmainlobby`, `create`, `delete`, `setcenter`, `setlobby`, `setmin`, `setmax`, `setradius`,
-`save` (validate -> persist -> platform -> journal -> WAITING, all-or-nothing), `list`, `reload`,
-`start`/`forcestart`, `stop`, `info`, `skindiag`, plus the 1.2.x compatibility subcommands.
-Players: `join [id]` (quick-join), `leave`, `menu`/`gui`, `/swap`.
-
-The GUI is a 6-row chest inventory owned by a marker `InventoryHolder`: state-coloured icons
-(lime WAITING, yellow STARTING, red INGAME/full, grey disabled), id/state/count/max/world lore,
-45 entries per page with prev/next arrows, and a re-validation on every click (a full, busy or deleted
-arena cannot be joined from a stale menu). Clicks and drags are always cancelled, so nothing can be
-extracted.
-
-## 4. Persistence and migration
-
-* `arenas.yml` schema-version 1 (`core/ArenaStore` owns the schema, `game/ArenaStoreFile` the I/O).
-  The main lobby and every arena (display name, enabled, world, centre, waiting lobby, optional
-  min/max/radius) are stored; missing per-arena values inherit `arenas.default-*`.
-* Reading preserves incomplete or malformed arenas (with warnings) and never enables them; a newer
-  schema is read with a warning; a missing schema is treated as 1.
-* Runtime match state is never persisted as active: after a restart, arenas are reloaded and validated
-  from scratch.
-* First start on a 1.2.x server adopts the classic `config.yml` centre/lobby as arena `main`, so
-  `/mr join` keeps working without any setup.
-* Plugin reload keeps running matches' runtime objects and defers their new configuration until the
-  match ends (no duplication, no orphaned clones/journal).
-
-## 5. Tests
-
-`./tools/run-tests.sh` -> **577 passed / 0 failed**. The pre-refactor 341 assertions are all still
-present and passing; the new `MultiArenaTests` suite adds 236 assertions across: arena independence,
-player mapping, matchmaking and capacity safety, packet-audience isolation, block journal
-independence, event/entity routing (including the stricter `routePlayer` rule and entity-index
-idempotency), player state and visibility, `arenas.yml` persistence and migration, command/GUI rules,
-lifecycle mapping, percent-placeholder rendering, and two matches running in parallel.
-
-These are headless unit tests over the Bukkit-free core and the constructible game classes. They do not
-start Paper, and the byte-level packet send is verified at its single choke point (`Audience`) rather
-than on a real connection. The live Paper suites documented earlier in `docs/TESTING.md` were run for
-1.2.x; **no live Paper run was performed for 1.3.0 in this session** - see §7.
-
-## 6. Quality gates
-
-| Gate | Command | Result |
-|---|---|---|
-| Build | `JAVA=... ./build.sh` | 89 classes, 271,529 bytes, no errors, no warnings |
-| Tests | `JAVA=... ./tools/run-tests.sh` | 577 passed / 0 failed |
-| Consistency | `python3 tools/consistency_check.py` | OK |
-| JAR | `python3 tools/verify_jar.py dist/MaceRoulette-1.3.0.jar dev.maceroulette.MaceRoulettePlugin` | OK |
-
-## 7. Limitations (honest list)
-
-1. **No live Paper run for 1.3.0.** The build compiles against the real Paper 1.21.4 API and all
-   headless gates pass, but this session had no Paper server. Multi-arena behaviour that only a real
-   server can show (two matches with real clients, packet-level clone visibility, boss bars) is
-   covered by unit-level isolation tests, not by a live run.
-2. **GUI item assertions are not unit-tested** because the offline `ItemStack`/`Material` registry is
-   unavailable in this environment; the menu's decision logic (availability, colours, pagination
-   bounds) is tested, the item construction is compile-checked only.
-3. **`YamlConfiguration.save()` is not exercised** offline (snakeyaml is not on the offline path); the
-   `arenas.yml` schema read/write is tested through `ArenaStore`'s in-memory source, and the Bukkit
-   write path is compile-checked.
-4. **Single JVM, single main thread** by design: arenas have separate state, not separate threads.
-5. **Two arenas in one world share the world**; only journals, footprints and the conflict check keep
-   them apart. Very large radii in a small world can therefore make `/mr save` refuse a second arena;
-   that is intentional.
-
+Commit message: `feat: complete BedWars-style MaceRoulette network experience`.
+The working tree contains only the source, resources, docs, tools and `dist/` artifacts listed above;
+no build cache, no test server, no credentials and no unrelated file. `dist/MaceRoulette-1.3.0.jar`
+is untouched.

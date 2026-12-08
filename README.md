@@ -16,15 +16,33 @@ WAITING → COUNTDOWN → STARTING (teleport + arena + clones) → ROUND_INTRO
 
 | | |
 |---|---|
-| **Server** | Paper 1.21.1 or newer — **verified live on Paper 1.21.1-128** (also works on Paper 1.21.x forks that keep the Bukkit API) |
+| **Server** | Paper 1.21.1 or newer, built against Paper API 1.21.4 (also works on Paper 1.21.x forks that keep the Bukkit API) |
 | **Java** | 21 |
 | **Client mods** | none |
 | **Hard dependencies** | none (Adventure ships with Paper) |
 | **Folia** | not supported (`folia-supported: false`) |
 | **Players** | 2–8 per arena (default 2–8), each with exactly one clone |
 | **Arenas** | any number of independent matches at the same time, one server / one plugin instance |
-| **Deliverable** | `dist/MaceRoulette-1.3.0.jar` |
+| **Deliverable** | `dist/MaceRoulette-1.3.1.jar` + `dist/MaceRoulette-1.3.1-ServerPackage.zip` |
 | **Package** | `dev.maceroulette` |
+| **Runtime validation** | unit + file/package tests only in this build — see [docs/RUNTIME-VALIDATION.md](docs/RUNTIME-VALIDATION.md) |
+
+## What 1.3.1 adds — the complete player experience
+
+| Area | Feature |
+|---|---|
+| Lifecycle | Lobby → arena selection → waiting → starting → in-game → eliminated/spectating → finished → **Play Again** / **Back to Lobby** |
+| Main lobby | Fully configurable items (`items.yml`: selector, statistics, party, …, any action or command), separate from matches, drop/move protected |
+| Arena selector | Paginated GUI with live state, colours, player counts, click-time revalidation |
+| Post-match | Two **mandatory** buttons: Play Again (quick-joins the fullest arena with room) and Back to Lobby (safe removal + one snapshot restore) |
+| Reconnection | Grace window, one-shot rejoin record, defined "match finished while offline" fallback |
+| Statistics | Matches, wins, eliminations, deaths, rounds, win rate — by UUID, in `stats.yml`, no database |
+| Parties | `/party` create/invite/accept/deny/leave/disband/kick/list + whole-party quick-join that never splits |
+| Scoreboards | Six configurable sidebars (main lobby, waiting, starting, in-game, spectator, ending) |
+| Config | `config.yml`, `messages.yml`, `arenas.yml`, `items.yml`, `scoreboards.yml`, `stats.yml`, additive migration |
+
+Full details: [docs/CONFIGURATION.md](docs/CONFIGURATION.md), [docs/ADMIN-COMMANDS.md](docs/ADMIN-COMMANDS.md),
+[docs/RUNTIME-VALIDATION.md](docs/RUNTIME-VALIDATION.md) (what was and was not executed).
 
 ## Multi-arena
 

@@ -2,6 +2,86 @@
 
 All notable changes to Mace Roulette. The plugin targets Paper 1.21.1+ / Java 21.
 
+## 1.3.1 - complete BedWars-style network experience
+
+The 1.3.0 architecture is untouched: one Paper server, one JVM, one plugin instance, any number of
+independent arenas. Everything below is layered on top of it; no arena object gained a global
+reference and no `game()/ui()/freeze()/clones()` singleton came back.
+
+### Player lifecycle
+
+* Full transitions with per-step handling of inventory, visibility, membership, UI, tasks and
+  teleport: lobby → selector → waiting → starting → in-game → eliminated/spectating → finished →
+  Play Again / Back to Lobby.
+* **Post-elimination and post-match screens** with two mandatory items (`items.yml`,
+  `post-game.slots`): **Play Again** terminates the old participation (clones, items, boss bar,
+  mapping, session, exactly one snapshot restore, visibility, sidebar) and quick-joins the fullest
+  eligible arena, or returns to the lobby with a message; **Back to Lobby** does the same safe removal
+  and restores the pre-match state and the main lobby.
+* Both buttons (and `/mr playagain`, `/mr backtolobby`) share one code path and a per-player,
+  per-action debounce (`TransitionGuard`), so a double click, a lagging client or a stale inventory
+  cannot duplicate an inventory or start two transitions.
+* Item placement never overwrites a player item: a taken slot falls back to the first free slot.
+
+### Lobby, GUI and items
+
+* `items.yml`: four layouts (`main-lobby`, `waiting`, `spectator`, `post-match`) with
+  material/name/lore/slot/amount/custom-model-data/glowing/permissions/action/command/enabled.
+  Actions: arena-menu, stats, leave, spectate, play-again, back-to-lobby, party, command, none.
+* Every item is tagged in its persistent data container; a click only acts when the tag resolves to a
+  *currently configured* item. Plugin items cannot be dropped, dragged, shifted out, swapped to the
+  off hand, stored in a chest or clicked in a plugin inventory.
+* The main lobby is independent of matches: own items, own sidebar, own protection.
+* Arena selector keeps its pagination, live state colours and click-time revalidation.
+
+### Reconnection and match recovery
+
+* `reconnect.*`: grace window, rejoin record consumed exactly once, mapping kept only while the match
+  is running, immediate release for queued/eliminated players, and a defined lobby fallback when the
+  match finished while the player was offline. A consumed snapshot is never restored twice.
+
+### Statistics
+
+* `StatsStore` + `stats.yml`: matches, wins, eliminations, deaths, rounds, derived win rate, keyed by
+  UUID, atomic writes, corrupt/truncated/older lines tolerated, no database.
+* Counting rules live in one place: a match is counted once at `endMatch`, a round once per
+  participant at `beginRound`, an elimination once against the victim and once for the killer.
+* Statistics GUI, scoreboard placeholders and `/mr stats`.
+
+### Parties
+
+* `Party` + `PartyManager` (pure Java, no dependency): create, invite, accept, deny, leave, disband,
+  kick, list, leadership transfer, one party per player, invitations consumed once, capacity.
+* `Matchmaking.forGroup`: a party joins one arena or nobody — the arena must have all the slots at
+  once, checked before the first teleport.
+
+### Scoreboards
+
+* `scoreboards.yml`: one sidebar per state (`main-lobby`, `waiting`, `starting`, `ingame`,
+  `spectator`, `ending`), 15-line cap, `%placeholder%` and `{placeholder}` spellings, per-player
+  scoreboards with the previous scoreboard restored on exit.
+
+### Configuration
+
+* New sections in `config.yml` (`post-game`, `reconnect`, `stats`, `party`) with validation, clamping
+  and console warnings; new `items.yml`, `scoreboards.yml`, `stats.yml` resources; additive migration
+  for every file; `/mr reload` applies them without restarting a live match.
+
+### Package and documentation
+
+* `dist/MaceRoulette-1.3.1-ServerPackage.zip`: real jar, six configuration files, two examples
+  (disabled arena templates with `REPLACE_` placeholders), five docs, a package README; built and
+  extracted-verified by `tools/build_package.py`.
+* New docs: INSTALLATION, QUICK-START, CONFIGURATION, ARENA-SETUP, ADMIN-COMMANDS, RUNTIME-VALIDATION,
+  LIVE-TESTING.
+
+### Tests
+
+* 577 → **1004** assertions (0 failures). New suites: `NetworkExperienceTests` (items, scoreboards,
+  statistics, parties, transitions, reconnection, matchmaking, configuration) and `PackageTests`
+  (shipped YAML, jar contents, zip contents, config/resource parity).
+* New live suite `tools/live/lifecycle.js`, which reports `SKIPPED` honestly when no server exists.
+
 ## 1.3.0 - single-server multi-arena architecture
 
 The plugin no longer has "a match". It has **arenas**: any number of independent, concurrent matches

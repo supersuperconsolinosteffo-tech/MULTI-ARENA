@@ -61,7 +61,8 @@ def main():
         for full, arc in entries:
             with open(full, 'rb') as handle:
                 _add(jar, arc, handle.read())
-        for name in ('plugin.yml', 'config.yml', 'messages.yml'):
+        for name in ('plugin.yml', 'config.yml', 'messages.yml', 'items.yml', 'scoreboards.yml',
+                     'stats.yml'):
             path = os.path.join(resources_dir, name)
             if not os.path.isfile(path):
                 print('error: missing resource ' + name, file=sys.stderr)

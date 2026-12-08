@@ -1,0 +1,103 @@
+# ---------------------------------------------------------------------------------------------
+#  Mace Roulette - scoreboards (v1.3.1)
+#
+#  One sidebar per player state. Set enabled: false (or remove every line) to hide it.
+#  Paper renders at most 15 lines; extra lines are dropped with a console warning.
+#
+#  Placeholders (both {name} and %name% work):
+#    %player% %arena% %arena_id% %players% %max_players% %min_players% %state%
+#    %countdown% %eliminations% %deaths% %wins% %matches_played% %win_rate%
+#    %round% %alive% %radius% %world% %party_size% %arenas_available% %free_slots% %winner%
+# ---------------------------------------------------------------------------------------------
+scoreboards:
+  main-lobby:
+    enabled: true
+    title: "&b&lMACE&f&lROULETTE"
+    lines:
+      - "&8&m                      "
+      - "&7Welcome, &f%player%"
+      - ""
+      - "&7Arenas: &a%free_slots% &7free"
+      - "&7Available: &f%arenas_available%"
+      - ""
+      - "&7Wins: &f%wins%"
+      - "&7Matches: &f%matches_played%"
+      - "&7Eliminations: &f%eliminations%"
+      - ""
+      - "&8&m                      "
+      - "&e/mr menu &7to play"
+      - "&8play.maceroulette.example"
+
+  waiting:
+    enabled: true
+    title: "&b&lWAITING"
+    lines:
+      - "&8&m                      "
+      - "&7Arena: &f%arena%"
+      - "&7State: &e%state%"
+      - ""
+      - "&7Players: &f%players%&7/&f%max_players%"
+      - "&7Needed: &f%min_players%"
+      - ""
+      - "&7Countdown: &f%countdown%"
+      - ""
+      - "&8&m                      "
+      - "&eLeave with the red bed"
+      - "&8play.maceroulette.example"
+
+  starting:
+    enabled: true
+    title: "&b&lSTARTING"
+    lines:
+      - "&8&m                      "
+      - "&7Arena: &f%arena%"
+      - ""
+      - "&7Players: &f%players%&7/&f%max_players%"
+      - "&7Starting in &f%countdown%&7s"
+      - ""
+      - "&8&m                      "
+      - "&8play.maceroulette.example"
+
+  ingame:
+    enabled: true
+    title: "&b&lMACE ROULETTE"
+    lines:
+      - "&8&m                      "
+      - "&7Arena: &f%arena%"
+      - "&7Round: &f%round%"
+      - "&7Alive: &f%alive%"
+      - "&7Radius: &f%radius%"
+      - ""
+      - "&7Your eliminations: &f%eliminations%"
+      - ""
+      - "&8&m                      "
+      - "&8play.maceroulette.example"
+
+  spectator:
+    enabled: true
+    title: "&8SPECTATING"
+    lines:
+      - "&8&m                      "
+      - "&7Arena: &f%arena%"
+      - "&7Round: &f%round%"
+      - "&7Alive: &f%alive%"
+      - ""
+      - "&7You were eliminated."
+      - ""
+      - "&ePlay Again &7or &eBack to Lobby"
+      - "&7use the items in your hotbar"
+      - "&8play.maceroulette.example"
+
+  ending:
+    enabled: true
+    title: "&6&lMATCH OVER"
+    lines:
+      - "&8&m                      "
+      - "&7Arena: &f%arena%"
+      - "&7Winner: &6%winner%"
+      - ""
+      - "&7Your wins: &f%wins%"
+      - "&7Your matches: &f%matches_played%"
+      - ""
+      - "&eChoose your next step below"
+      - "&8play.maceroulette.example"

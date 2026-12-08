@@ -280,6 +280,11 @@ public final class GameManager {
                 "current", String.valueOf(arena.playerCount()),
                 "max", String.valueOf(arena.maxPlayers()));
         arena.ui().send(player, "arena.join.waiting-lobby", "arena", arena.displayName());
+        if (plugin.services() != null) {
+            plugin.services().lobbyItems().giveWaiting(player, arena);
+            plugin.services().refreshScoreboard(player);
+            plugin.stats().remember(player.getUniqueId(), player.getName());
+        }
         arena.ui().showBossBar(player, bossBarText());
         arena.ui().sound(player, Sound.BLOCK_NOTE_BLOCK_PLING, 0.8f, 1.4f);
         plugin.arenas().refreshVisibility(player);
@@ -615,6 +620,9 @@ public final class GameManager {
     }
 
     private void beginRound(boolean firstRound) {
+        if (plugin.services() != null && session != null && plugin.postGame().statsEnabled()) {
+            plugin.services().stats().recordRound(session.participants());
+        }
         if (session == null) {
             return;
         }
@@ -771,7 +779,8 @@ public final class GameManager {
             if (location.getWorld() != null) {
                 location.getWorld().strikeLightningEffect(location);
             }
-            arena.eliminations().eliminate(victim, null, false);
+            arena.eliminations().eliminate(victim, killer == null ? null : killer.getUniqueId(), null,
+                    false);
         } else {
             switch (outcome) {
                 case HIT_CLONE -> {
@@ -859,6 +868,48 @@ public final class GameManager {
         }
     }
 
+    /**
+     * Called by the post-game buttons when a player explicitly leaves this arena.
+     *
+     * <p>Keeps the session consistent without going through a full elimination: a living participant is
+     * removed through the normal elimination path (so the win condition still resolves), an eliminated or
+     * queued player is simply dropped from the session, and the queue display is refreshed. It never
+     * touches another arena and it is safe to call twice.</p>
+     */
+    public void handleExplicitExit(UUID uuid) {
+        if (uuid == null) {
+            return;
+        }
+        Player player = Bukkit.getPlayer(uuid);
+        if (session != null && session.isParticipant(uuid) && session.isLiving(uuid) && player != null) {
+            arena.eliminations().eliminate(player, null, false);
+        }
+        if (session != null) {
+            session.leaveQueue(uuid);
+        }
+        if (state.is(GameState.COUNTDOWN) && arena.playerCount() - 1 < arena.minPlayers()) {
+            cancelCountdown("countdown.cancelled");
+        }
+        refreshQueueDisplay();
+    }
+
+    /** Records the match result for every participant exactly once, when the match is decided. */
+    private void recordMatchResults(UUID winnerId) {
+        if (session == null || !plugin.postGame().statsEnabled()) {
+            return;
+        }
+        dev.maceroulette.game.GameServices services = plugin.services();
+        if (services == null) {
+            return;
+        }
+        for (UUID uuid : session.participants()) {
+            Player player = Bukkit.getPlayer(uuid);
+            String name = player != null ? player.getName() : null;
+            services.recordMatchResult(uuid, name, uuid.equals(winnerId));
+        }
+        services.saveStats();
+    }
+
     private void endMatch(UUID winnerId) {
         if (session == null) {
             return;
@@ -871,6 +922,8 @@ public final class GameManager {
             return;
         }
         syncArenaState();
+        recordMatchResults(winnerId);
+        refreshSidebars();
         Player winner = Bukkit.getPlayer(winnerId);
         String name = winner != null ? winner.getName() : "A player";
         arena.ui().broadcast("win.broadcast", "player", name);
@@ -955,6 +1008,7 @@ public final class GameManager {
             state.transitionTo(GameState.WAITING);
             syncArenaState();
             updateBossBar();
+            refreshSidebars();
         } finally {
             cleaningUp = false;
         }
@@ -1010,6 +1064,8 @@ public final class GameManager {
      * this arena id, so a match reset here can never restore (or wipe) the state of another arena.</p>
      */
     private void restoreParticipants() {
+        dev.maceroulette.game.GameServices services = plugin.services();
+        Player winner = session == null ? null : session.winner().map(Bukkit::getPlayer).orElse(null);
         for (UUID uuid : List.copyOf(arena.players())) {
             Player player = Bukkit.getPlayer(uuid);
             plugin.arenas().release(uuid);
@@ -1018,18 +1074,36 @@ public final class GameManager {
                 continue;
             }
             arena.freeze().release(player);
+            arena.items().purge(player);
+            arena.ui().hideBossBar(player);
             boolean restored = plugin.playerStates().restore(player, arena.id());
             if (!restored) {
                 plugin.playerStates().resetToLobbyBaseline(player);
             }
-            if (!plugin.arenas().teleportToMainLobby(player) && plugin.lobby().isBuilt()) {
-                plugin.lobby().teleport(player);
-            }
-            if (plugin.config().giveLobbyCompass) {
-                plugin.lobby().giveCompass(player);
-            }
             plugin.arenas().refreshVisibility(player);
             arena.ui().send(player, "match.end");
+            if (services == null) {
+                if (!plugin.arenas().teleportToMainLobby(player) && plugin.lobby().isBuilt()) {
+                    plugin.lobby().teleport(player);
+                }
+                if (plugin.config().giveLobbyCompass) {
+                    plugin.lobby().giveCompass(player);
+                }
+                continue;
+            }
+            // Keep the player in the arena's ending area with the Play Again / Back to Lobby items: the
+            // mandatory post-match screen. The mapping was released above, so "Play Again" can join
+            // immediately and "Back to Lobby" works from a neutral state.
+            // The platform is restored right after this loop, so a player standing on it would fall
+            // through the world. The waiting lobby is the safe spot: it exists already, it is part of
+            // this arena, and it is where "Play Again" would put them anyway.
+            Location safe = arena.platform() == null ? null : arena.platform().waitingLobbyLocation();
+            if (safe != null && safe.getWorld() != null) {
+                player.teleport(safe);
+                player.setFallDistance(0.0f);
+            }
+            boolean winnerFlag = winner != null && winner.getUniqueId().equals(uuid);
+            services.menus().open(player, winnerFlag, arena.displayName());
         }
     }
 
@@ -1105,6 +1179,10 @@ public final class GameManager {
         if (!arena.containsPlayer(uuid)) {
             return;
         }
+        if (plugin.services() != null) {
+            plugin.services().rememberDisconnect(player, arena, session != null && !session.isMatchOver());
+            plugin.services().boards().forget(uuid);
+        }
         if (session != null && session.isParticipant(uuid) && session.isLiving(uuid)) {
             arena.eliminations().eliminate(player, "round.failed", true);
         }
@@ -1116,8 +1194,13 @@ public final class GameManager {
         if (state.is(GameState.COUNTDOWN) && arena.playerCount() - 1 < arena.minPlayers()) {
             cancelCountdown("countdown.cancelled");
         }
-        if (session == null || (session.isParticipant(uuid) && session.isEliminated(uuid))) {
-            // Nothing keeps them here any more: free the slot and the mapping.
+        // Reconnection policy: a player who dropped while their match is still running keeps the
+        // mapping, so a login can be routed back to this arena (and no other arena can take the slot
+        // meanwhile). Everybody else - queued players, eliminated spectators, players of a finished
+        // match - is released immediately, because nothing would bring them back to a live match.
+        boolean running = session != null && !session.isMatchOver()
+                && session.isParticipant(uuid) && session.isLiving(uuid);
+        if (!running) {
             plugin.arenas().release(uuid);
             arena.removePlayer(uuid);
         }
@@ -1130,14 +1213,27 @@ public final class GameManager {
             return;
         }
         UUID uuid = player.getUniqueId();
+        dev.maceroulette.game.GameServices services = plugin.services();
+        if (services != null) {
+            services.reconnects().consume(uuid);
+        }
         if (session != null && session.isParticipant(uuid)) {
             session.reconnect(uuid);
             if (session.isEliminated(uuid)) {
                 arena.eliminations().sendToSpectator(player);
                 arena.ui().send(player, "spectator.hint");
+                if (services != null) {
+                    services.lobbyItems().giveSpectator(player);
+                }
             } else {
                 arena.clones().spawnClone(player);
                 arena.ui().showBossBar(player, bossBarText());
+                if (services != null) {
+                    services.lobbyItems().givePostMatch(player);
+                }
+            }
+            if (services != null) {
+                services.refreshScoreboard(player);
             }
             plugin.arenas().refreshVisibility(player);
             return;
@@ -1153,6 +1249,16 @@ public final class GameManager {
     // ------------------------------------------------------------------ helpers
 
     /** Refreshes every queue-related display for every player of this arena. */
+    /** Re-renders the sidebar of every online player of this arena (state changes only). */
+    private void refreshSidebars() {
+        if (plugin.services() == null) {
+            return;
+        }
+        for (Player player : arena.onlinePlayers()) {
+            plugin.services().refreshScoreboard(player);
+        }
+    }
+
     private void refreshQueueDisplay() {
         int current = arena.playerCount();
         int max = Math.max(1, arena.maxPlayers());

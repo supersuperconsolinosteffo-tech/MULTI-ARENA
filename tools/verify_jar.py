@@ -59,7 +59,9 @@ def main():
                     problems.append('plugin.yml declares no commands')
                 if 'permissions' not in plugin:
                     problems.append('plugin.yml declares no permissions')
-        for resource in ('config.yml', 'messages.yml'):
+        # 1.3.1 ships the item, scoreboard and statistics files as real resources so a fresh install
+        # has a complete configuration folder without an administrator having to invent one.
+        for resource in ('config.yml', 'messages.yml', 'items.yml', 'scoreboards.yml', 'stats.yml'):
             if resource not in names:
                 problems.append('missing resource: ' + resource)
             else:

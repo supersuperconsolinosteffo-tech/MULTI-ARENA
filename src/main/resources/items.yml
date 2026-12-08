@@ -1,0 +1,151 @@
+# ---------------------------------------------------------------------------------------------
+#  Mace Roulette - items (v1.3.1)
+#
+#  Every item the plugin hands out, grouped by the state it belongs to:
+#    main-lobby : players who are not in an arena
+#    waiting    : players waiting in an arena lobby
+#    spectator  : players eliminated from a running match
+#    post-match : the Play Again / Back to Lobby screen
+#
+#  material : any Bukkit material name          slot : 0-8 hotbar, 9-35 inventory, -1 hides it
+#  action   : arena-menu | stats | leave | spectate | play-again | back-to-lobby | party |
+#             command | none      (command runs "command" as the player)
+#  custom-model-data, amount, glowing, permissions and enabled are all optional.
+#
+#  This file is created on first start and upgraded additively: a key you are missing is
+#  appended with its default, a key you changed is never rewritten.
+# ---------------------------------------------------------------------------------------------
+
+main-lobby:
+  arena-selector:
+    material: COMPASS
+    name: "&b&lArena Selector"
+    lore:
+      - "&7Choose an arena and jump in."
+      - "&8%arenas_available% arenas available"
+      - ""
+      - "&eClick to open"
+    slot: 0
+    amount: 1
+    action: arena-menu
+    glowing: true
+
+  statistics:
+    material: WRITABLE_BOOK
+    name: "&e&lYour Statistics"
+    lore:
+      - "&7Matches: &f%matches_played%"
+      - "&7Wins: &f%wins%"
+      - "&7Eliminations: &f%eliminations%"
+      - "&7Win rate: &f%win_rate%"
+      - ""
+      - "&eClick to open"
+    slot: 4
+    amount: 1
+    action: stats
+    glowing: false
+
+  party:
+    material: PLAYER_HEAD
+    name: "&d&lParty"
+    lore:
+      - "&7Play with friends."
+      - "&8%party_size% member(s)"
+      - ""
+      - "&eClick for the party menu"
+    slot: 8
+    amount: 1
+    action: party
+    glowing: false
+
+
+waiting:
+  leave-arena:
+    material: RED_BED
+    name: "&c&lLeave Arena"
+    lore:
+      - "&7Return to the main lobby."
+      - ""
+      - "&eClick to leave"
+    slot: 8
+    amount: 1
+    action: leave
+    glowing: false
+
+  party-status:
+    material: PLAYER_HEAD
+    name: "&d&lParty"
+    lore:
+      - "&7Members: &f%party_size%"
+      - ""
+      - "&eClick for the party menu"
+    slot: 7
+    amount: 1
+    action: party
+    glowing: false
+    enabled: false
+
+
+spectator:
+  play-again:
+    material: LIME_DYE
+    name: "&a&lPlay Again"
+    lore:
+      - "&7Jump straight into the next match."
+      - ""
+      - "&eClick to play again"
+    slot: 0
+    amount: 1
+    action: play-again
+    glowing: true
+
+  back-to-lobby:
+    material: RED_DYE
+    name: "&c&lBack to Lobby"
+    lore:
+      - "&7Return to the main lobby."
+      - ""
+      - "&eClick to leave"
+    slot: 8
+    amount: 1
+    action: back-to-lobby
+    glowing: false
+
+  spectate-teleport:
+    material: ENDER_EYE
+    name: "&e&lTeleport to Player"
+    lore:
+      - "&7Spectate an active participant."
+      - ""
+      - "&eClick to open"
+    slot: 4
+    amount: 1
+    action: spectate
+    glowing: false
+    enabled: false
+
+
+post-match:
+  play-again:
+    material: LIME_DYE
+    name: "&a&lPlay Again"
+    lore:
+      - "&7Jump straight into the next match."
+      - ""
+      - "&eClick to play again"
+    slot: 0
+    amount: 1
+    action: play-again
+    glowing: true
+
+  back-to-lobby:
+    material: RED_DYE
+    name: "&c&lBack to Lobby"
+    lore:
+      - "&7Return to the main lobby."
+      - ""
+      - "&eClick to leave"
+    slot: 8
+    amount: 1
+    action: back-to-lobby
+    glowing: false

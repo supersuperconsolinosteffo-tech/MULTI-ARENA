@@ -40,7 +40,16 @@ public final class ConnectionListener implements Listener {
         if (arena != null) {
             arena.game().handleJoin(player);
             plugin.arenas().refreshVisibility(player);
+            if (plugin.services() != null) {
+                plugin.services().refreshScoreboard(player);
+            }
             return;
+        }
+        // A reconnect record whose match already finished must not resurrect an arena: the pending
+        // snapshot (if any) is restored by the lobby path below and the record is dropped.
+        if (plugin.services() != null && plugin.services().reconnects().find(player.getUniqueId()).isPresent()
+                && !plugin.services().shouldRejoin(player.getUniqueId())) {
+            plugin.services().reconnects().forget(player.getUniqueId());
         }
         if (plugin.playerStates().has(player.getUniqueId())) {
             // The player was in a match that ended (or the server restarted) while they were offline.
@@ -54,7 +63,13 @@ public final class ConnectionListener implements Listener {
         } else if (plugin.config().autoTeleportToMainLobby && plugin.arenas().hasMainLobby()) {
             plugin.arenas().teleportToMainLobby(player);
         }
-        if (plugin.config().giveLobbyCompass) {
+        if (plugin.services() != null) {
+            plugin.services().lobbyItems().ensureLobbyState(player);
+            plugin.services().refreshScoreboard(player);
+            if (plugin.stats() != null) {
+                plugin.stats().remember(player.getUniqueId(), player.getName());
+            }
+        } else if (plugin.config().giveLobbyCompass) {
             plugin.lobby().giveCompass(player);
         }
         plugin.arenas().refreshVisibility(player);
@@ -69,5 +84,9 @@ public final class ConnectionListener implements Listener {
         }
         plugin.arenas().visibility().forget(player.getUniqueId());
         plugin.arenas().refreshAllVisibility();
+        if (plugin.services() != null) {
+            plugin.services().boards().forget(player.getUniqueId());
+            plugin.services().parties().disconnect(player.getUniqueId());
+        }
     }
 }
