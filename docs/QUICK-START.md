@@ -1,4 +1,4 @@
-# Mace Roulette v1.3.1 — Quick start (5 minutes)
+# Mace Roulette v1.3.2 — Quick start (5 minutes)
 
 This is the shortest path from "jar on disk" to "two players in a match".
 

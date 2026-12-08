@@ -23,11 +23,26 @@ WAITING → COUNTDOWN → STARTING (teleport + arena + clones) → ROUND_INTRO
 | **Folia** | not supported (`folia-supported: false`) |
 | **Players** | 2–8 per arena (default 2–8), each with exactly one clone |
 | **Arenas** | any number of independent matches at the same time, one server / one plugin instance |
-| **Deliverable** | `dist/MaceRoulette-1.3.1.jar` + `dist/MaceRoulette-1.3.1-ServerPackage.zip` |
+| **Deliverable** | `dist/MaceRoulette-1.3.2.jar` + `dist/MaceRoulette-1.3.2-ServerPackage.zip` |
 | **Package** | `dev.maceroulette` |
-| **Runtime validation** | unit + file/package tests only in this build — see [docs/RUNTIME-VALIDATION.md](docs/RUNTIME-VALIDATION.md) |
+| **Runtime validation** | unit + file/package tests only in this build; **not yet runtime-certified** — see [docs/RUNTIME-VALIDATION.md](docs/RUNTIME-VALIDATION.md) |
 
-## What 1.3.1 adds — the complete player experience
+## What 1.3.2 changes — four defects fixed
+
+1.3.2 adds no feature and no configuration key. It fixes four defects found while auditing the
+multiplayer acceptance scenarios against the code, each with a regression test:
+
+| # | Defect | Consequence before the fix |
+|---|---|---|
+| 1 | Play Again reset the inventory it had just restored, *before* the next match captured it | one "Play Again" click permanently deleted the player's items (Back to Lobby was never affected) |
+| 2 | eliminated/reconnected spectators could get no Play Again / Back to Lobby button (the spectator layout's teleport entry ships disabled and placement never overwrites a slot) | an eliminated player had no in-game way out |
+| 3 | the statistics, spectator-list and party inventories were not read-only | items could be dragged out of them |
+| 4 | block break/place checked only the place, not the actor; block explosions had no owner | a player of arena A could edit arena B's blocks |
+
+Details and the exact acceptance items each one would have failed: [CHANGELOG.md](CHANGELOG.md),
+[docs/RUNTIME-VALIDATION.md](docs/RUNTIME-VALIDATION.md).
+
+## What 1.3.1 added — the complete player experience
 
 | Area | Feature |
 |---|---|

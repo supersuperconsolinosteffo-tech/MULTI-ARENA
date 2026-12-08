@@ -1,4 +1,4 @@
-// v1.3.1 lifecycle suite: lobby -> selection -> waiting -> match -> eliminated -> Play Again /
+// v1.3.2 lifecycle suite: lobby -> selection -> waiting -> match -> eliminated -> Play Again /
 // Back to Lobby -> reconnection -> parties -> statistics.
 //
 // This is a REAL protocol-client suite: mineflayer bots against a real Paper server. It is not part
@@ -41,7 +41,7 @@ function reachable(host, port, timeout = 2500) {
 }
 
 async function main() {
-  console.log('Mace Roulette 1.3.1 - live lifecycle suite');
+  console.log('Mace Roulette 1.3.2 - live lifecycle suite');
   console.log(`  target ${HOST}:${PORT} (rcon ${RCON_PORT})`);
   const up = await reachable(HOST, PORT);
   if (!up) {
@@ -50,7 +50,7 @@ async function main() {
     console.log('  Nothing in this suite was executed, so nothing is claimed.');
     console.log('');
     console.log('  To run it for real:');
-    console.log('    1. put dist/MaceRoulette-1.3.1.jar on a disposable Paper 1.21.1+ server');
+    console.log('    1. put dist/MaceRoulette-1.3.2.jar on a disposable Paper 1.21.1+ server');
     console.log('    2. enable RCON (server.properties: enable-rcon=true, rcon.password=...)');
     console.log('    3. create at least two arenas and set a main lobby');
     console.log('    4. npm install  (inside tools/live)');

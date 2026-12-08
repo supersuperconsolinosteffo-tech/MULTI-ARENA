@@ -1,10 +1,10 @@
-# Mace Roulette 1.3.1 — server package
+# Mace Roulette 1.3.2 — server package
 
 A ready-to-install Paper plugin: one jar, one server, several independent arenas at the same time.
 
 ```
-MaceRoulette-1.3.1/
-├── plugins/MaceRoulette-1.3.1.jar     the plugin (build with ./build.sh, Java 21, Paper API 1.21.4)
+MaceRoulette-1.3.2/
+├── plugins/MaceRoulette-1.3.2.jar     the plugin (build with ./build.sh, Java 21, Paper API 1.21.4)
 ├── configuration/                     the six files of plugins/MaceRoulette/
 │   ├── config.yml                     match, arena defaults, post-game, reconnect, stats, party
 │   ├── messages.yml                   every player-facing string
@@ -26,33 +26,36 @@ MaceRoulette-1.3.1/
 
 ## Install in four steps
 
-1. Copy `plugins/MaceRoulette-1.3.1.jar` into your server's `plugins/`.
+1. Copy `plugins/MaceRoulette-1.3.2.jar` into your server's `plugins/`.
 2. *(optional)* copy `configuration/` into `plugins/MaceRoulette/` — the plugin writes the same
    defaults itself on first start.
 3. Start the server, join, stand in your lobby and run `/mr setmainlobby`, then `/mr setup`.
 4. Create an arena: `/mr create alpha` → `/mr setcenter alpha` → `/mr setlobby alpha` →
    `/mr save alpha`. It appears in `/mr menu`.
 
-## What 1.3.1 adds
+## What 1.3.2 changes
 
-* **Full player lifecycle**: lobby → arena selection → waiting → starting → in-game → eliminated /
-  spectating → finished → **Play Again** or **Back to Lobby**.
-* **Configurable main-lobby items** (`items.yml`): arena selector, statistics, party, and whatever
-  else you define, with material/name/lore/slot/custom-model-data/action/command/enabled, drop and
-  manipulation protection, and a lobby that runs independently of matches.
-* **Post-elimination and post-match screens** with two **mandatory** buttons: Play Again (ends the
-  old participation, then quick-joins the fullest arena with room) and Back to Lobby (safe removal,
-  one snapshot restore, teleport to the main lobby). Both are debounced twice over, so a double
-  click cannot duplicate an inventory or start two transitions.
-* **Reconnection & match recovery** (`reconnect.*`): a grace window, a rejoin record that is consumed
-  once, and a defined fallback to the lobby when the match finished while the player was offline.
-* **Statistics by UUID** (`stats.yml`): matches, wins, eliminations, deaths, rounds and a derived win
-  rate; a GUI, scoreboard placeholders, corruption tolerance, no database.
-* **Parties** (`/party`): create, invite, accept/deny, leave, disband, kick, list, and a whole-party
-  quick-join that never splits the group.
-* **Six configurable scoreboards** (`scoreboards.yml`) for the six lifecycle states, with the full
-  placeholder set.
-* **Additive configuration migration** for every file, with console warnings for invalid values.
+1.3.2 adds no feature and no configuration key: it fixes four defects that a multiplayer acceptance
+audit found in the 1.3.1 player experience. Every fix keeps the v1.3.0 multi-arena isolation intact,
+and every fix has a regression test.
+
+| # | Defect (1.3.1) | Fixed behaviour (1.3.2) |
+|---|---|---|
+| 1 | Play Again reset the inventory it had just restored, *before* the next match captured it | Play Again keeps your real inventory; the next match resets you *after* capturing it, so Back to Lobby always gives your items back |
+| 2 | an eliminated player could end up with no Play Again / Back to Lobby button (the spectator layout's teleport entry ships disabled, and item placement never overwrites an occupied slot) | the mandatory pair is always granted after an elimination, after a reconnect into spectator mode, and merged on top of the spectator layout |
+| 3 | the statistics, spectator-list and party inventories were not read-only | every plugin inventory cancels clicks and drags; the spectator list re-validates its target, the party menu's create icon works |
+| 4 | block break/place checked only *where* you were, not *who* you were; block explosions had no owner | a participant of arena A can no longer break or build inside arena B, and block explosions are routed to the owning arena |
+
+Everything from 1.3.1 is still here: full player lifecycle (lobby → selector → waiting → starting →
+in-game → eliminated/spectating → finished → Play Again / Back to Lobby), configurable lobby items,
+post-elimination screens, reconnection with a grace window, UUID statistics in `stats.yml`, parties
+with a quick-join that never splits, six configurable sideboards, and additive configuration migration
+with console warnings for invalid values.
+
+**Not verified on a live server in this build.** See `docs/RUNTIME-VALIDATION.md`: the environment used
+to prepare 1.3.2 had no reachable Paper/Mojang artifact, so the release is labelled
+**NOT YET RUNTIME-CERTIFIED**. The document contains the exact blocker and a complete procedure to
+finish the certification run.
 
 ## Requirements
 

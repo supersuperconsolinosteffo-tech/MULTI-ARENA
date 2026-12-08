@@ -59,6 +59,7 @@ public final class Tests {
         fullMatchSimulation();
         multiArenaTests();
         networkExperienceTests();
+        v132RegressionTests();
         packageTests();
 
         System.out.println();
@@ -124,6 +125,165 @@ public final class Tests {
                 Tests.checkNear(description, expected, actual, epsilon);
             }
         }).runAll();
+    }
+
+    /**
+     * v1.3.2 regressions: three defects found by a line-by-line audit of the Bukkit layer that the
+     * headless suite could not see, because each one lives in a call *ordering* or in an
+     * event-listener guard rather than in a pure rule.
+     *
+     * <p>They are asserted structurally (the source of truth is read and checked) plus behaviourally
+     * wherever the Bukkit-free pieces allow it. That is deliberately weaker than a live server test
+     * and is labelled as such in {@code docs/RUNTIME-VALIDATION.md}: what is pinned here is the fix
+     * itself, so a future edit cannot silently reintroduce the bug.</p>
+     */
+    private static void v132RegressionTests() {
+        group("v1.3.2 regressions");
+
+        String servicesSource = source("src/main/java/dev/maceroulette/game/GameServices.java");
+        String stateManager = source("src/main/java/dev/maceroulette/game/PlayerStateManager.java");
+        String gameManager = source("src/main/java/dev/maceroulette/game/GameManager.java");
+        String elimination = source("src/main/java/dev/maceroulette/game/EliminationManager.java");
+        String ui = source("src/main/java/dev/maceroulette/listener/UiListener.java");
+        String messages = source("src/main/resources/messages.yml");
+        check("every audited source file is readable", !servicesSource.isEmpty()
+                && !stateManager.isEmpty() && !gameManager.isEmpty() && !elimination.isEmpty()
+                && !ui.isEmpty() && !messages.isEmpty());
+
+        // 1. Play Again must not wipe the inventory it has just restored.
+        int playAgain = servicesSource.indexOf("public void playAgain(Player player)");
+        int backToLobby = servicesSource.indexOf("public void backToLobby(Player player)");
+        check("playAgain() exists", playAgain >= 0);
+        check("backToLobby() follows it", backToLobby > playAgain);
+        String playAgainBody = playAgain < 0 || backToLobby < 0 ? ""
+                : servicesSource.substring(playAgain, backToLobby);
+        check("Play Again no longer wipes the restored inventory with enterLobbyNeutral()",
+                !playAgainBody.contains("enterLobbyNeutral"));
+        check("Play Again still terminates the old participation first",
+                playAgainBody.contains("terminateParticipation(player)"));
+        check("the neutral-state rule is still documented where it was removed",
+                playAgainBody.contains("deliberately *not* applied here"));
+        check("enterLobbyNeutral still exists for callers that do need a reset",
+                stateManager.contains("public void enterLobbyNeutral(Player player)"));
+        check("a fresh match still resets participants through enterMatchState()",
+                gameManager.contains("plugin.playerStates().enterMatchState(player)"));
+        check("capture() keeps an already pending snapshot instead of overwriting it",
+                stateManager.contains("if (existing != null) {"));
+        check("restore() is still bound to the arena that took the snapshot",
+                stateManager.contains("snapshot.arenaId().equals(expectedArena)"));
+
+        // 2. Eliminated players are guaranteed the Play Again / Back to Lobby pair.
+        check("the spectator button helper exists",
+                elimination.contains("private void giveSpectatorButtons(Player player)"));
+        int helper = elimination.indexOf("private void giveSpectatorButtons(Player player)");
+        int helperEnd = helper < 0 ? -1 : Math.min(elimination.length(), helper + 2000);
+        String helperBody = helper < 0 ? "" : elimination.substring(helper, helperEnd);
+        check("the helper hands out the spectator layout", helperBody.contains("giveSpectator(player)"));
+        check("the helper merges the post-match layout on top",
+                helperBody.contains("ItemLayout.POST_MATCH"));
+        check("a fresh elimination uses the helper", elimination.contains("giveSpectatorButtons(victim);"));
+        check("a reconnecting spectator uses the same pair",
+                gameManager.contains("services.lobbyItems().giveSpectator(player);"));
+        check("a reconnecting living player is no longer given the post-match layout mid-match",
+                !gameManager.contains("givePostMatch(player);"));
+
+        List<String> spectatorConflicts = dev.maceroulette.core.ItemDefaults.spectator().slotConflicts();
+        check("the shipped spectator layout has no slot conflicts", spectatorConflicts.isEmpty());
+        checkEquals("the spectator layout ships exactly two enabled buttons",
+                2, dev.maceroulette.core.ItemDefaults.spectator().visible().size());
+        checkEquals("the post-match layout ships the same two buttons",
+                2, dev.maceroulette.core.ItemDefaults.postMatch().visible().size());
+        checkEquals("Play Again sits in the same slot in both layouts",
+                dev.maceroulette.core.ItemDefaults.postMatch().visible().get(0).slot(),
+                dev.maceroulette.core.ItemDefaults.spectator().visible().get(0).slot());
+        checkEquals("Back to Lobby sits in the same slot in both layouts",
+                dev.maceroulette.core.ItemDefaults.postMatch().visible().get(1).slot(),
+                dev.maceroulette.core.ItemDefaults.spectator().visible().get(1).slot());
+
+        // 3. Every plugin GUI is read-only, including the statistics / spectate / party menus.
+        int guard = ui.indexOf("private static boolean isPluginInventory(");
+        check("the read-only guard is centralised in one helper", guard >= 0);
+        int guardEnd = guard < 0 ? -1 : ui.indexOf('}', guard);
+        String guardBody = guard < 0 || guardEnd < 0 ? "" : ui.substring(guard, guardEnd);
+        check("the guard covers the post-match holder", guardBody.contains("PostMatchMenus.Holder"));
+        check("the guard covers the arena menu holder", guardBody.contains("ArenaMenu.MenuHolder"));
+        check("the guard covers the statistics/spectate/party holder", guardBody.contains("StatsMenu.Holder"));
+        int guardUses = 0;
+        for (int at = ui.indexOf("isPluginInventory("); at >= 0; at = ui.indexOf("isPluginInventory(", at + 1)) {
+            guardUses++;
+        }
+        check("both the click handler and the drag handler consult the guard", guardUses >= 3);
+        checkEquals("the post-match holder is named exactly once (inside the guard)",
+                1, occurrences(ui, "instanceof PostMatchMenus.Holder"));
+        checkEquals("the arena menu holder is named exactly once (inside the guard)",
+                1, occurrences(ui, "instanceof dev.maceroulette.command.ArenaMenu.MenuHolder"));
+        check("menu clicks are routed to a menu handler", ui.contains("private void handleMenuClick("));
+        check("the menu handler only runs when no tagged item was clicked",
+                ui.contains("boolean handled = handleClick(player, event.getCurrentItem(), event.getClick());"));
+        check("the spectator target is re-validated against the arena membership",
+                servicesSource.contains("!arena.containsPlayer(targetId)"));
+        check("an eliminated target is refused", servicesSource.contains("isEliminated(targetId)"));
+        check("the party menu's create icon has an action",
+                servicesSource.contains("public boolean partyCreateFromMenu(Player player)"));
+
+        // 4. A player of one arena may never edit another arena's blocks.
+        String listener = source("src/main/java/dev/maceroulette/listener/MatchListener.java");
+        check("MatchListener.java is readable", !listener.isEmpty());
+        check("block break validates the actor as well as the place",
+                listener.contains("isProtected(event.getBlock().getLocation(), event.getPlayer())"));
+        check("block place validates the actor as well as the place",
+                listener.contains("isProtected(event.getBlock().getLocation(), event.getPlayer())")
+                        && occurrences(listener, "event.getPlayer())") >= 2);
+        check("a block edit by a foreign arena participant is refused",
+                listener.contains("private boolean usesForeignArenaBlocks(Player player, Location location)"));
+        check("the foreign-block rule compares the owning arena with the actor's arena",
+                listener.contains("!owner.id().equals(own.id())"));
+        check("a player without an arena may not edit any arena footprint",
+                listener.contains("may not edit any arena's footprint"));
+        check("block explosions are routed through their source block",
+                listener.contains("Optional<Arena> source = arenaOwningBlock(event.getBlock().getLocation())"));
+        check("entity explosions are still routed through their source arena",
+                listener.contains("String sourceId = source == null ? null : source.id();"));
+        check("the cross-arena block rule is independent of arena.protect",
+                listener.indexOf("return usesForeignArenaBlocks(actor, location);")
+                        > listener.indexOf("if (plugin.config().protectArena) {"));
+
+        // 5. The new spectator messages exist in the shipped file and are sent through the prefixer.
+        check("messages.yml defines spectator.target-gone", messages.contains("spectator.target-gone:"));
+        check("messages.yml defines spectator.teleported", messages.contains("spectator.teleported:"));
+        check("spectator.target-gone is actually sent",
+                servicesSource.contains("send(player, \"spectator.target-gone\")"));
+        check("spectator.teleported is actually sent",
+                servicesSource.contains("send(player, \"spectator.teleported\""));
+        // The two new keys must also be registered in Messages.DEFAULTS, or an administrator editing
+        // them in messages.yml would silently have no effect (tools/consistency_check.py enforces the
+        // same rule for the whole file; this pins the two keys this release added).
+        String messageDefaults = source("src/main/java/dev/maceroulette/config/Messages.java");
+        check("Messages.DEFAULTS registers spectator.target-gone",
+                messageDefaults.contains("DEFAULTS.put(\"spectator.target-gone\""));
+        check("Messages.DEFAULTS registers spectator.teleported",
+                messageDefaults.contains("DEFAULTS.put(\"spectator.teleported\""));
+    }
+
+    /** How often {@code needle} occurs in {@code text}. */
+    private static int occurrences(String text, String needle) {
+        if (text == null || needle == null || needle.isEmpty()) {
+            return 0;
+        }
+        int count = 0;
+        for (int at = text.indexOf(needle); at >= 0; at = text.indexOf(needle, at + needle.length())) {
+            count++;
+        }
+        return count;
+    }
+
+    /** Reads one repository file, or an empty string when it is missing. */
+    private static String source(String path) {
+        try {
+            return java.nio.file.Files.readString(java.nio.file.Path.of(path));
+        } catch (java.io.IOException ex) {
+            return "";
+        }
     }
 
     /** Shipped resources, the built jar and the server package (file level tests). */

@@ -1223,13 +1223,21 @@ public final class GameManager {
                 arena.eliminations().sendToSpectator(player);
                 arena.ui().send(player, "spectator.hint");
                 if (services != null) {
+                    // Same mandatory pair as a fresh elimination: Play Again / Back to Lobby.
                     services.lobbyItems().giveSpectator(player);
+                    services.items().giveLayoutSafe(player,
+                            dev.maceroulette.core.ItemLayout.POST_MATCH, services.context(player));
+                    services.menus().open(player, false, arena.displayName());
                 }
             } else {
                 arena.clones().spawnClone(player);
                 arena.ui().showBossBar(player, bossBarText());
                 if (services != null) {
-                    services.lobbyItems().givePostMatch(player);
+                    // A player who dropped and reconnected mid-round still holds their own inventory
+                    // (purge() only removes the plugin's items), so nothing may be granted here: the
+                    // post-match layout would hand a *living* participant a second Play Again button
+                    // inside a running match. Their scoreboard and boss bar are restored instead.
+                    services.refreshScoreboard(player);
                 }
             }
             if (services != null) {

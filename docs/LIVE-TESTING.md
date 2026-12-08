@@ -1,9 +1,9 @@
-# Mace Roulette v1.3.1 — Live protocol-client suite
+# Mace Roulette v1.3.2 — Live protocol-client suite
 
 `tools/live/*.js` are real-client regression suites: `mineflayer` bots against a real Paper server.
 They are not part of the plugin build and are never shipped in the jar.
 
-## The 1.3.1 suite: `lifecycle.js`
+## The suite: `lifecycle.js`
 
 ```bash
 cd tools/live
@@ -12,7 +12,7 @@ MR_HOST=127.0.0.1 MR_PORT=25565 MR_RCON_PORT=25575 MR_RCON_PASS=… MR_ARENA=alp
   node lifecycle.js
 ```
 
-It covers the v1.3.1 lifecycle end to end:
+It covers the v1.3.2 lifecycle end to end:
 
 1. the plugin answers `/mr list` over RCON;
 2. two real clients join and `/mr join` places them in the same arena (quick-join);

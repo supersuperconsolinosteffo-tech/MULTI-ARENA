@@ -1,4 +1,4 @@
-# Mace Roulette v1.3.1 — Arena setup
+# Mace Roulette v1.3.2 — Arena setup
 
 An **arena** is one independent match instance: its own players, clones, timers, block journal,
 scoreboard and UI. One Paper server can host several at the same time — that is the whole design.

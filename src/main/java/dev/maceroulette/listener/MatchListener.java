@@ -336,15 +336,22 @@ public final class MatchListener implements Listener {
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onExplosionBlocks(BlockExplodeEvent event) {
-        // An explosion in an arena's world must never destroy another arena's platform.
-        event.blockList().removeIf(block -> isProtected(block.getLocation()));
+        // A block explosion (a bed, a respawn anchor) is routed through its source block: an explosion
+        // that starts inside arena A must never destroy arena B's platform, and a protected block is
+        // never destroyed at all.
+        Optional<Arena> source = arenaOwningBlock(event.getBlock().getLocation());
+        String sourceId = source.map(Arena::id).orElse(null);
+        event.blockList().removeIf(block -> isProtected(block.getLocation(), null)
+                || (sourceId != null && arenaOwningBlock(block.getLocation())
+                        .map(owner -> !owner.id().equals(sourceId)).orElse(false)));
     }
 
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = true)
     public void onEntityExplode(EntityExplodeEvent event) {
         Arena source = arenaOfEntity(event.getEntity());
+        String sourceId = source == null ? null : source.id();
         event.blockList().removeIf(block -> {
-            if (isProtected(block.getLocation())) {
+            if (isProtected(block.getLocation(), null)) {
                 return true;
             }
             // An explosion caused by arena A's entity may only affect blocks of arena A.
@@ -569,7 +576,7 @@ public final class MatchListener implements Listener {
         }
         if (event.getAction() == Action.PHYSICAL) {
             if (isProtected(event.getClickedBlock() != null
-                    ? event.getClickedBlock().getLocation() : player.getLocation())) {
+                    ? event.getClickedBlock().getLocation() : player.getLocation(), player)) {
                 event.setCancelled(true);
             }
             return;
@@ -579,7 +586,7 @@ public final class MatchListener implements Listener {
             event.setCancelled(true);
             return;
         }
-        if (event.getAction() == Action.LEFT_CLICK_BLOCK && isProtected(player.getLocation())) {
+        if (event.getAction() == Action.LEFT_CLICK_BLOCK && isProtected(player.getLocation(), player)) {
             event.setCancelled(true);
         }
     }
@@ -612,14 +619,14 @@ public final class MatchListener implements Listener {
 
     @EventHandler(ignoreCancelled = true)
     public void onBlockBreak(BlockBreakEvent event) {
-        if (isProtected(event.getBlock().getLocation())) {
+        if (isProtected(event.getBlock().getLocation(), event.getPlayer())) {
             event.setCancelled(true);
         }
     }
 
     @EventHandler(ignoreCancelled = true)
     public void onBlockPlace(BlockPlaceEvent event) {
-        if (isProtected(event.getBlock().getLocation())) {
+        if (isProtected(event.getBlock().getLocation(), event.getPlayer())) {
             event.setCancelled(true);
         }
     }
@@ -642,22 +649,62 @@ public final class MatchListener implements Listener {
     }
 
     /**
-     * True when a block belongs to a protected area: the lobby, or an active arena footprint.
+     * True when {@code player} may not modify a block at {@code location}.
      *
-     * <p>This is the one rule that also applies to players without an arena, which is why it is checked
-     * before any arena routing.</p>
+     * <p>Two independent reasons, and both matter for isolation:</p>
+     * <ol>
+     *   <li><b>the place is protected</b> - the lobby, the main lobby, or a built arena footprint.
+     *       This is the rule that also applies to players without an arena;</li>
+     *   <li><b>the actor is foreign to that place</b> - a participant of arena A standing in arena B's
+     *       footprint (the arenas are only guaranteed to be 34 blocks apart, so the volumes can touch)
+     *       must not be able to break or place a block inside B. Without this second rule, protecting
+     *       an arena only stopped the players who were <em>inside</em> it; anybody else who walked into
+     *       the footprint could edit another match's blocks, and the reset of B would then have to undo
+     *       an edit nobody journaled. The check is deliberately independent of
+     *       {@code arena.protect}: it is the cross-arena guarantee, not a cosmetic option.</li>
+     * </ol>
+     *
+     * <p>Passing a {@code null} actor asks only the first question - used by the explosion handlers,
+     * which have already routed the explosion to its owning arena.</p>
+     *
+     * @see #usesForeignArenaBlocks(Player, Location)
      */
-    private boolean isProtected(Location location) {
-        if (location == null || !plugin.config().protectArena) {
+    private boolean isProtected(Location location, Player actor) {
+        if (location == null) {
             return false;
         }
-        if (plugin.lobby().isInLobby(location)) {
-            return true;
+        if (plugin.config().protectArena) {
+            if (plugin.lobby().isInLobby(location)) {
+                return true;
+            }
+            if (plugin.config().protectMainLobby && plugin.arenas().isInMainLobby(location)) {
+                return true;
+            }
+            Optional<Arena> arena = arenaOwningBlock(location);
+            if (arena.isPresent()
+                    && (arena.get().state().isInMatch() || arena.get().platform().isBuilt())) {
+                return true;
+            }
         }
-        if (plugin.config().protectMainLobby && plugin.arenas().isInMainLobby(location)) {
-            return true;
+        return usesForeignArenaBlocks(actor, location);
+    }
+
+    /**
+     * True when the player acts on a block that belongs to an arena other than their own - or, for a
+     * player without an arena, on a block that belongs to any enabled arena.
+     */
+    private boolean usesForeignArenaBlocks(Player player, Location location) {
+        if (player == null || location == null || location.getWorld() == null) {
+            return false;
         }
-        Optional<Arena> arena = arenaOwningBlock(location);
-        return arena.isPresent() && (arena.get().state().isInMatch() || arena.get().platform().isBuilt());
+        Arena own = arenaOf(player);
+        if (own != null) {
+            return arenaOwningBlock(location)
+                    .map(owner -> !owner.id().equals(own.id()))
+                    .orElse(false);
+        }
+        // A player without an arena (main lobby, an administrator) may not edit any arena's footprint
+        // either: two players, one per arena, could otherwise fight over the same block.
+        return arenaOwningBlock(location).isPresent();
     }
 }

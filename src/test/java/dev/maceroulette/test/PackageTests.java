@@ -14,8 +14,8 @@ import java.util.Map;
  * <p>These close the gap that the headless suite normally leaves open: the YAML a server actually receives
  * is checked here - it parses, it contains every key the code reads, and the jar/zip really contain the
  * files an administrator is told to expect. The checks run against the files in the repository and, when
- * they exist, against {@code dist/MaceRoulette-1.3.1.jar} and
- * {@code dist/MaceRoulette-1.3.1-ServerPackage.zip}.</p>
+ * they exist, against {@code dist/MaceRoulette-1.3.2.jar} and
+ * {@code dist/MaceRoulette-1.3.2-ServerPackage.zip}.</p>
  *
  * <p>They are file-level tests, not a Bukkit parse: the YAML reader below understands the subset this
  * plugin ships (nested maps, lists of strings, scalars) and is deliberately strict about indentation, so a
@@ -42,7 +42,7 @@ final class PackageTests {
     /** Root of the repository (the tests run with the repo as working directory). */
     private static final java.io.File ROOT = new java.io.File(".");
     private static final java.io.File RES = new java.io.File(ROOT, "src/main/resources");
-    private static final String VERSION = "1.3.1";
+    private static final String VERSION = "1.3.2";
     private static final java.io.File JAR = new java.io.File(ROOT, "dist/MaceRoulette-" + VERSION + ".jar");
     private static final java.io.File ZIP = new java.io.File(ROOT,
             "dist/MaceRoulette-" + VERSION + "-ServerPackage.zip");
@@ -74,7 +74,7 @@ final class PackageTests {
 
         // plugin.yml must describe this build.
         Map<String, Object> plugin = parse(read(new java.io.File(RES, "plugin.yml")));
-        h.checkEquals("plugin.yml declares the 1.3.1 version", VERSION, plugin.get("version"));
+        h.checkEquals("plugin.yml declares the 1.3.2 version", VERSION, plugin.get("version"));
         h.checkEquals("plugin.yml keeps api-version 1.21", "1.21", plugin.get("api-version"));
         h.checkEquals("plugin.yml keeps the main class", "dev.maceroulette.MaceRoulettePlugin",
                 plugin.get("main"));

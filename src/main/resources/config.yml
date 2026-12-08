@@ -136,6 +136,9 @@ ui:
 
 # =============================================================================================
 #  v1.3.1 - post-match screen, reconnection, statistics, parties
+#  v1.3.2 - fixes only, no new keys: Play Again no longer wipes the restored inventory, eliminated
+#           players are always given the Play Again / Back to Lobby pair, and every plugin menu is
+#           read-only again (statistics, spectator list, party overview).
 #  Every value is validated on load: an invalid one is reported in the console and replaced by
 #  the documented default instead of breaking the plugin.
 # =============================================================================================

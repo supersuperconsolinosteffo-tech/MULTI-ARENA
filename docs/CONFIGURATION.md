@@ -1,4 +1,4 @@
-# Mace Roulette v1.3.1 — Configuration
+# Mace Roulette v1.3.2 — Configuration
 
 Six files live in `plugins/MaceRoulette/`:
 

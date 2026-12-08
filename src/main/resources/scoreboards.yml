@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------------------------
-#  Mace Roulette - scoreboards (v1.3.1)
+#  Mace Roulette - scoreboards (v1.3.2)
 #
 #  One sidebar per player state. Set enabled: false (or remove every line) to hide it.
 #  Paper renders at most 15 lines; extra lines are dropped with a console warning.

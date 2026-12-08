@@ -43,18 +43,35 @@ public final class UiListener implements Listener {
 
     // ------------------------------------------------------------------ inventory clicks
 
+    /**
+     * True for every inventory this plugin creates: the pair of icon menus, the statistics screen, the
+     * spectator target list and the party overview.
+     *
+     * <p>All of them share one rule - read only, never a source of items - so the check lives in one
+     * place. A menu added later that forgets to be listed here is exactly how "drag the paper out of the
+     * statistics screen" becomes a duplication bug.</p>
+     */
+    private static boolean isPluginInventory(org.bukkit.inventory.InventoryHolder holder) {
+        return holder instanceof PostMatchMenus.Holder
+                || holder instanceof dev.maceroulette.command.ArenaMenu.MenuHolder
+                || holder instanceof dev.maceroulette.game.StatsMenu.Holder;
+    }
+
     @EventHandler(priority = EventPriority.HIGH, ignoreCancelled = false)
     public void onInventoryClick(InventoryClickEvent event) {
         if (!(event.getWhoClicked() instanceof Player player)) {
             return;
         }
         // Every plugin-owned inventory is read-only, whatever slot was clicked.
-        if (event.getView().getTopInventory().getHolder() instanceof PostMatchMenus.Holder
-                || event.getView().getTopInventory().getHolder() instanceof dev.maceroulette.command.ArenaMenu.MenuHolder) {
+        if (isPluginInventory(event.getView().getTopInventory().getHolder())) {
             event.setCancelled(true);
             if (event.getClickedInventory() != null
                     && event.getClickedInventory().equals(event.getView().getTopInventory())) {
-                handleClick(player, event.getCurrentItem(), event.getClick());
+                boolean handled = handleClick(player, event.getCurrentItem(), event.getClick());
+                if (!handled) {
+                    handleMenuClick(player, event.getView().getTopInventory().getHolder(),
+                            event.getRawSlot(), event.getClick());
+                }
             }
             return;
         }
@@ -82,9 +99,7 @@ public final class UiListener implements Listener {
         if (!(event.getWhoClicked() instanceof Player)) {
             return;
         }
-        boolean pluginInventory = event.getView().getTopInventory().getHolder() instanceof PostMatchMenus.Holder
-                || event.getView().getTopInventory().getHolder() instanceof dev.maceroulette.command.ArenaMenu.MenuHolder;
-        if (pluginInventory) {
+        if (isPluginInventory(event.getView().getTopInventory().getHolder())) {
             event.setCancelled(true);
             return;
         }
@@ -170,19 +185,24 @@ public final class UiListener implements Listener {
 
     // ------------------------------------------------------------------ dispatch
 
-    /** Handles a click on a plugin item or inside a plugin inventory. */
-    public void handleClick(Player player, ItemStack clicked, ClickType click) {
+    /**
+     * Handles a click on a plugin item or inside a plugin inventory.
+     *
+     * @return {@code true} when the clicked stack was one of the plugin's own tagged items, so the
+     *         caller knows whether the click still needs a menu-specific interpretation
+     */
+    public boolean handleClick(Player player, ItemStack clicked, ClickType click) {
         if (player == null || clicked == null) {
-            return;
+            return false;
         }
         ItemSpec spec = services.items().specOf(clicked);
         String action = services.items().actionOf(clicked);
         if (spec == null) {
-            return;
+            return false;
         }
         if (!services.items().allowed(player, spec)) {
             plugin.arenas().lobbyUi().send(player, "items.no-permission");
-            return;
+            return true;
         }
         switch (StateItems.normaliseAction(action)) {
             case "arena-menu" -> plugin.menu().open(player);
@@ -195,6 +215,48 @@ public final class UiListener implements Listener {
             case "command" -> runCommand(player, clicked);
             default -> {
                 // nothing to do for decorative items
+            }
+        }
+        return true;
+    }
+
+    /**
+     * The actions of the plain (untagged) menu icons: the statistics screen, the spectator target list
+     * and the party overview.
+     *
+     * <p>Those inventories are cancelled for every click, so an item can never be taken out of them;
+     * this method adds the meaning on top. Slot and id are re-validated against the live state - a
+     * target may have been eliminated (or left the arena) between the screenshot on screen and the
+     * click, and the click must then do nothing rather than teleport a spectator through a wall.</p>
+     */
+    private void handleMenuClick(Player player, org.bukkit.inventory.InventoryHolder holder, int slot,
+                                 ClickType click) {
+        if (!(holder instanceof dev.maceroulette.game.StatsMenu.Holder menu)) {
+            return;
+        }
+        String kind = menu.kind() == null ? "" : menu.kind();
+        switch (kind) {
+            case "spectate" -> {
+                if (slot < 0 || slot >= menu.ids().size()) {
+                    return;
+                }
+                java.util.UUID targetId;
+                try {
+                    targetId = java.util.UUID.fromString(menu.ids().get(slot));
+                } catch (IllegalArgumentException ex) {
+                    return;
+                }
+                services.spectate(player, targetId);
+            }
+            case "party" -> {
+                String id = slot >= 0 && slot < menu.ids().size() ? menu.ids().get(slot) : null;
+                if ("create".equals(id)) {
+                    services.partyCreateFromMenu(player);
+                }
+                // Every other party icon is informational; the commands are documented in the menu.
+            }
+            default -> {
+                // "stats": a read-only scoreboard of numbers, no click has a meaning.
             }
         }
     }

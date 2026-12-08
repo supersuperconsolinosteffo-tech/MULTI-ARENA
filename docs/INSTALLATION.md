@@ -1,4 +1,4 @@
-# Mace Roulette v1.3.1 — Installation
+# Mace Roulette v1.3.2 — Installation
 
 Mace Roulette is **one plugin on one Paper server**. Several independent arenas can run at the same
 time in the same world; there is no per-match server, no proxy requirement, no database and no
@@ -21,7 +21,7 @@ required dependency.
 ## Install
 
 1. Stop the server.
-2. Copy `plugins/MaceRoulette-1.3.1.jar` from this package into `plugins/`.
+2. Copy `plugins/MaceRoulette-1.3.2.jar` from this package into `plugins/`.
 3. Copy the six files from `configuration/` into `plugins/MaceRoulette/`
    (`config.yml`, `messages.yml`, `arenas.yml`, `items.yml`, `scoreboards.yml`, `stats.yml`).
    *This step is optional* — the plugin writes the same defaults itself on first start. Copying them
@@ -51,7 +51,7 @@ required dependency.
 * Replace the jar. **Your `config.yml`, `messages.yml` and `arenas.yml` are kept.**
 * On start the plugin **additively migrates** your files: missing keys are appended with their
   documented default, existing values are never rewritten.
-* `items.yml`, `scoreboards.yml` and `stats.yml` are created on the first start of 1.3.1.
+* `items.yml`, `scoreboards.yml` and `stats.yml` are created on the first start of 1.3.2.
 * The `messages.yml` template version is migrated in place (a `.bak` of the previous file is kept).
 * Nothing needs `/mr reload` twice: one reload re-reads `config.yml`, `messages.yml`, `items.yml`,
   `scoreboards.yml` and `arenas.yml` and applies them to every idle arena. A busy arena keeps its
@@ -62,7 +62,7 @@ required dependency.
 
 1. `/mr stop <id>` for every running arena (or stop the server; both restore the blocks and the
    players).
-2. Delete `plugins/MaceRoulette-1.3.1.jar` and, if you want a clean slate,
+2. Delete `plugins/MaceRoulette-1.3.2.jar` and, if you want a clean slate,
    `plugins/MaceRoulette/`.
 
 The arenas' blocks are journaled and restored, so an uninstall does not leave a platform behind. If

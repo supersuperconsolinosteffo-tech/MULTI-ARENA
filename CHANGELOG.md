@@ -2,6 +2,91 @@
 
 All notable changes to Mace Roulette. The plugin targets Paper 1.21.1+ / Java 21.
 
+## 1.3.2 - multiplayer acceptance audit and four defect fixes
+
+No architectural change, no new feature, no configuration key added or removed. This release is the
+result of re-auditing the Bukkit layer line by line for the multiplayer acceptance items (Play Again,
+Back to Lobby, GUI safety, cross-arena isolation) after the sandbox turned out to have **no way to run
+a real Paper server** (see `docs/RUNTIME-VALIDATION.md` for the exact blocker). Four real defects were
+found, each fixed minimally and pinned by a regression test.
+
+### 1. Play Again destroyed the player's inventory (critical)
+
+`GameServices.playAgain` called `terminateParticipation` (which restores the pre-match inventory,
+exactly once), then `playerStates.enterLobbyNeutral` (a full reset: clear inventory, armour, offhand,
+effects, XP, health, game mode) and only then joined the next arena. The next match's
+`playerStates.capture` therefore recorded an **empty inventory as the player's original state**: one
+"Play Again" click permanently deleted everything the player owned, and every later "Back to Lobby"
+faithfully restored the emptiness. Back to Lobby was never affected (it has no neutral step).
+
+* Fix: the neutral reset is gone from `playAgain`. The restored inventory is what the next match
+  captures; the next match's `startMatch` already calls `enterMatchState` (a full reset *after* the
+  capture) before anybody spawns. A player with no snapshot still gets `resetToLobbyBaseline` from
+  `terminateParticipation`.
+* Regression: `v1.3.2 regressions` in `Tests.java` reads `GameServices.java` and asserts that the
+  Play Again path no longer contains `enterLobbyNeutral`, that it still terminates the old
+  participation first, and that the capture-once/restore-once rules still exist. Reverting the fix
+  makes the suite fail (verified).
+
+### 2. Eliminated players could end up with no Play Again / Back to Lobby button
+
+The shipped `spectator` layout has three entries but only two enabled ones (Play Again, Back to Lobby);
+"Teleport to Player" ships `enabled: false`. `StateItems.giveLayoutSafe` never overwrites an occupied
+slot, and an eliminated player still holds the match items that `EliminationManager` purges *before*
+the buttons are handed out - so in a full hotbar both buttons fell into fallback slots or were skipped
+entirely. The post-elimination screen is mandatory, so this left players with no in-game exit.
+
+* Fix: `EliminationManager.giveSpectatorButtons` grants the spectator layout and then merges the
+  `post-match` layout (the same two buttons at their dedicated slots 0 and 8) on top, for a fresh
+  elimination, for a disconnected-then-eliminated spectator, and for a reconnecting spectator.
+* A reconnecting **living** participant is no longer given the post-match layout at all (it was
+  handing a Play Again button to a player inside a running match); their scoreboard and boss bar are
+  restored instead.
+* Regression: the two layouts must keep exactly two enabled buttons in the same two slots, the helper
+  must exist and be used on both elimination paths.
+
+### 3. The statistics, spectator-list and party GUIs were not read-only
+
+`UiListener` cancelled clicks only for `PostMatchMenus.Holder` and `ArenaMenu.MenuHolder`. The three
+inventories created by `StatsMenu` (`stats`, `spectate`, `party`) were not covered: a player could
+take the paper/heads/dyes out of them, drop them, store them, or use them in a crafting grid.
+
+* Fix: one `isPluginInventory(...)` guard used by both the click and the drag handler, covering all
+  three holders; menu semantics moved into `handleMenuClick` (spectator target re-validated against
+  the arena and against the eliminated set, party "Create" icon actually creates a party).
+* New messages: `spectator.target-gone`, `spectator.teleported`.
+* Regression: the guard must name each holder exactly once, both handlers must consult it, and the
+  menu handler must only run when no tagged item was clicked.
+
+### 4. A player of arena A could break and place blocks inside arena B
+
+`onBlockBreak`/`onBlockPlace` asked only "is this place protected?". Arenas are guaranteed to be 34
+blocks apart, not to have non-overlapping volumes, so a participant of arena A standing in arena B's
+footprint could edit B's blocks - and the reset of B would have to undo an edit nobody journaled.
+Block explosions were routed through no owner at all.
+
+* Fix: `isProtected(location, actor)` adds a second, independent reason to refuse: the actor belongs
+  to another arena (or to none) and the block belongs to an enabled arena. This is deliberately not
+  tied to `arena.protect`, because it is the cross-arena guarantee and not a cosmetic option.
+  `BlockExplodeEvent` is now routed through the arena that owns its source block, exactly like
+  `EntityExplodeEvent` already was.
+* Regression: both block events must pass the actor, the foreign-block rule must compare the owning
+  arena with the actor's arena, and the rule must stay outside the `protectArena` branch.
+
+### Verification
+
+* Tests: 1004 → **1052** assertions, 0 failures (`./tools/run-tests.sh`). 48 new assertions, all in
+  one group, all behavioural or structural; no existing assertion was weakened or removed.
+* `tools/consistency_check.py` caught one follow-up during the release: the two new spectator
+  messages had to be registered in `Messages.DEFAULTS` as well, or editing them in `messages.yml`
+  would have had no effect. A regression assertion now pins that.
+* `./build.sh`: 125 classes, class file version 65, jar verification OK.
+* `python3 tools/consistency_check.py`, `python3 tools/verify_jar.py`, `python3 tools/build_package.py
+  1.3.2`: OK, package extracted and verified (15 files).
+* **Not** verified on a real server: no Paper/Mojang artifact is reachable from this environment.
+  `docs/RUNTIME-VALIDATION.md` states that plainly and the project remains **NOT YET
+  RUNTIME-CERTIFIED** for the v1.3.2 acceptance run.
+
 ## 1.3.1 - complete BedWars-style network experience
 
 The 1.3.0 architecture is untouched: one Paper server, one JVM, one plugin instance, any number of

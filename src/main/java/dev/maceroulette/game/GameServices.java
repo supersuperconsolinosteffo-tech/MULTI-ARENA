@@ -301,7 +301,11 @@ public final class GameServices {
         }
         try {
             terminateParticipation(player);
-            plugin.playerStates().enterLobbyNeutral(player);
+            // The neutral state is deliberately *not* applied here. terminateParticipation has just
+            // consumed the one snapshot and put the player's real, pre-match inventory back; wiping it
+            // again before joining would make the next match capture an empty inventory as the
+            // player's "original" state and destroy everything the player owned. The next match's
+            // start already calls enterMatchState() (a full reset) before spawning anybody.
             menus.close(player);
             Optional<Arena> target = plugin.arenas().findBestArena();
             if (target.isEmpty() || !settings.quickJoinFromPostMatch()) {
@@ -462,6 +466,68 @@ public final class GameServices {
         } catch (RuntimeException ex) {
             return fallback;
         }
+    }
+
+    // ------------------------------------------------------------------ spectator menu
+
+    /**
+     * Teleports an eliminated player to a living participant of <em>their own</em> arena.
+     *
+     * <p>The target is re-checked here rather than trusted from the menu: between opening the screen and
+     * clicking, the target may have been eliminated, disconnected or left the arena. A spectator is
+     * only ever moved inside the arena they already belong to, which is what keeps two matches from
+     * ever sharing a viewer.</p>
+     *
+     * @return {@code true} when the player was teleported
+     */
+    public boolean spectate(Player player, UUID targetId) {
+        if (player == null || !player.isOnline() || targetId == null) {
+            return false;
+        }
+        Arena arena = plugin.arenas().arenaOf(player).orElse(null);
+        if (arena == null) {
+            send(player, "spectator.not-in-arena");
+            return false;
+        }
+        Player target = plugin.getServer().getPlayer(targetId);
+        if (target == null || !target.isOnline() || target.equals(player)
+                || !arena.containsPlayer(targetId)) {
+            send(player, "spectator.target-gone");
+            return false;
+        }
+        if (arena.game().session() != null
+                && arena.game().session().isEliminated(targetId)) {
+            send(player, "spectator.target-gone");
+            return false;
+        }
+        if (player.getGameMode() != GameMode.SPECTATOR) {
+            player.setGameMode(GameMode.SPECTATOR);
+        }
+        player.teleport(target.getLocation());
+        player.setFallDistance(0.0f);
+        send(player, "spectator.teleported", "player", target.getName());
+        return true;
+    }
+
+    /** The party menu's "Create a party" icon. */
+    public boolean partyCreateFromMenu(Player player) {
+        if (player == null || !player.isOnline()) {
+            return false;
+        }
+        if (!settings.partyEnabled()) {
+            send(player, "party.disabled");
+            return false;
+        }
+        Optional<Party> created = parties.create(player.getUniqueId());
+        if (created.isEmpty()) {
+            send(player, "party.already-in");
+            return false;
+        } else {
+            send(player, "party.created", "max", String.valueOf(parties.maxSize()));
+        }
+        menus.openParty(player);
+        refreshScoreboard(player);
+        return true;
     }
 
     // ------------------------------------------------------------------ reconnection

@@ -255,6 +255,8 @@ public final class Messages {
         DEFAULTS.put("spectator.menu-title", "&8Spectate a participant");
         DEFAULTS.put("spectator.target-lore", "&7Click to teleport.");
         DEFAULTS.put("spectator.not-in-arena", "&cYou are not spectating an arena.");
+        DEFAULTS.put("spectator.target-gone", "&cThat player is no longer in this match.");
+        DEFAULTS.put("spectator.teleported", "&7Now spectating &f{player}&7.");
         DEFAULTS.put("party.menu-title", "&8Party");
         DEFAULTS.put("party.menu-create", "&a&lCreate a party");
         DEFAULTS.put("party.menu-create-lore", "&7Click to start a party.");

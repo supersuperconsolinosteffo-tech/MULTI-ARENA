@@ -1,5 +1,5 @@
 # ---------------------------------------------------------------------------------------------
-#  Mace Roulette - statistics (v1.3.1)
+#  Mace Roulette - statistics (v1.3.2)
 #
 #  Created on first start; the plugin rewrites this file (atomically) on every match end and on
 #  shutdown. Each entry of `players` is one line:

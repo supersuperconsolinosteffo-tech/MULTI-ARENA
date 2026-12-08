@@ -373,6 +373,26 @@ inside it. Nothing below is a second process, a second world or a second plugin 
 3. Listeners never decide anything from "the" current match. They resolve both ends of an interaction
    through `ArenaManager` and delegate to `IsolationPolicy`.
 
+## The v1.3.2 fixes and the layer boundaries
+
+1.3.2 fixed four defects without moving a boundary, which is the reason the release was possible in
+one pass:
+
+* **Play Again** lost its `enterLobbyNeutral` call. The reset now happens only where it always belonged:
+  `GameManager.startMatch` → `PlayerStateManager.enterMatchState`, *after* the capture. `GameServices`
+  still decides transitions and still never sets match state.
+* **The spectator buttons** are granted by `EliminationManager` (which already owned "what happens to
+  an eliminated player") through the same `StateItems.giveLayoutSafe` / `LobbyItems` pair every other
+  state uses. No new inventory, no new holder.
+* **The read-only menus** moved into one `UiListener.isPluginInventory(...)` predicate, so the listener
+  knows about the three holders and `StatsMenu` stays a pure view. The menu semantics live in
+  `handleMenuClick` and call `GameServices.spectate` / `partyCreateFromMenu`, i.e. the same services
+  the commands use.
+* **Cross-arena block protection** stayed inside `MatchListener`: `isProtected(location, actor)` asks
+  the authoritative mapping (`plugin.arenas().arenaOf(player)`) and the per-arena platform footprint
+  (`ArenaPlatform.isInsideArenaColumns`). It adds no state and is deliberately independent of the
+  cosmetic `arena.protect` option.
+
 ## The v1.3.1 experience layer
 
 1.3.0 answers "how do several matches run at once?". 1.3.1 answers "what happens to a *player* between

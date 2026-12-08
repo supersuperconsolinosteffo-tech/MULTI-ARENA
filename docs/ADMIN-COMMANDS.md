@@ -1,4 +1,4 @@
-# Mace Roulette v1.3.1 — Commands and permissions
+# Mace Roulette v1.3.2 — Commands and permissions
 
 `/maceroulette` — aliases `/mr`, `/mace`.
 

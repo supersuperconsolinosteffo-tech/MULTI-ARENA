@@ -88,6 +88,7 @@ public final class EliminationManager {
 
         if (victim.isOnline()) {
             sendToSpectator(victim);
+            giveSpectatorButtons(victim);
             if (!disconnected) {
                 arena.ui().title(victim, "eliminated.title", "eliminated.subtitle");
                 arena.ui().send(victim, reasonKey == null ? "eliminated.hint" : reasonKey);
@@ -118,6 +119,27 @@ public final class EliminationManager {
             arena.freeze().teleport(player, target);
         }
         arena.ui().particles(target, Particle.SOUL, 15, 0.6);
+    }
+
+    /**
+     * Hands an eliminated participant the mandatory post-elimination buttons.
+     *
+     * <p>The spectator layout on its own is not enough: its only enabled entries are "Play Again" and
+     * "Back to Lobby", and the teleport entry ships disabled, so an inventory that is not empty makes
+     * both buttons land in fallback slots - or nowhere at all. That left eliminated players with no
+     * way out of the match. The post-match layout (the same two buttons, at their dedicated slots) is
+     * therefore merged in afterwards; it never pages in during a live match, so there is exactly one
+     * consumer of it. A player whose inventory is full still has "Play Again" at slot 0, because
+     * clearing this plugin's own items always frees that slot first.</p>
+     */
+    private void giveSpectatorButtons(Player player) {
+        dev.maceroulette.game.GameServices services = plugin.services();
+        if (player == null || services == null || !player.isOnline()) {
+            return;
+        }
+        services.lobbyItems().giveSpectator(player);
+        services.items().giveLayoutSafe(player, dev.maceroulette.core.ItemLayout.POST_MATCH,
+                services.context(player));
     }
 
     /** Called when a participant dies from a non-plugin cause (void, etc). */

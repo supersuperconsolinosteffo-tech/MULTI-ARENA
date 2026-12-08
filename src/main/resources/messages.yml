@@ -240,7 +240,8 @@ mainlobby.not-configured: "&cNo main lobby is configured yet - an administrator 
 
 # =============================================================================================
 #  v1.3.1 - post-match screen, lobby items, statistics, parties, reconnection
-# =============================================================================================
+#  v1.3.2 - adds spectator.target-gone and spectator.teleported (menu re-validation messages)
+# ============================================================================================
 
 # --- post-elimination / post-match screen ---
 postgame.title.winner: "&6&lVICTORY"
@@ -274,6 +275,8 @@ stats.disabled: "&cStatistics are disabled on this server."
 spectator.menu-title: "&8Spectate a participant"
 spectator.target-lore: "&7Click to teleport."
 spectator.not-in-arena: "&cYou are not spectating an arena."
+spectator.target-gone: "&cThat player is no longer in this match."
+spectator.teleported: "&7Now spectating &f{player}&7."
 
 # --- parties ---
 party.menu-title: "&8Party"
