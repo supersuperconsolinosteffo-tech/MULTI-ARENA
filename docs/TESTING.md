@@ -45,7 +45,7 @@ weakened, deleted or skipped; 1.3.2 adds one group on top of them.
   | 3 | the stats / spectate / party inventories were not read-only | one guard names each of the three holders exactly once, both the click and the drag handler use it, menu clicks are routed and re-validated (12) |
   | 4 | a player of arena A could edit blocks inside arena B | break/place pass the actor, the foreign-block rule compares owning and acting arena, the rule is independent of `arena.protect`, block explosions are routed (9, plus a source-readability check) |
 
-  Fifteen of the 48 are behavioural (layouts, slot parity, messages); the rest are structural: they
+  The layout, slot-parity and message assertions are behavioural; the rest are structural: they
   read the repository's own sources and fail the build if a fix is reverted. That is weaker than a
   live test, and it is labelled as such - see [RUNTIME-VALIDATION.md](RUNTIME-VALIDATION.md).
 

@@ -138,9 +138,9 @@ audiences, block journals, event routing, player-state snapshots, persistence, c
 parallel matches); and the v1.3.1 experience layer (items, scoreboards, statistics, parties,
 transition guard, reconnection, matchmaking, configuration).
 
-New in 1.3.2 (48): the `v1.3.2 regressions` group — see §5. Fifteen of them are *behavioural*
-(layout slot parity, `ItemDefaults` conflict-freedom, message presence) and the rest are structural
-(source-level invariants read from the repository, so a re-introduction of a bug fails the build).
+New in 1.3.2 (48): the `v1.3.2 regressions` group — see §5. The layout/slot-parity and message
+assertions are *behavioural*; the rest are *structural* (source-level invariants read from the
+repository, so a re-introduction of a bug fails the build).
 
 ### 4.2 Level B — file / integration (128 assertions, unchanged)
 
